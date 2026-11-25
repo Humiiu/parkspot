@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 290" width="260" height="290">
+  <defs>
+    <clipPath id="markPinClip">
+      <path d="M122 22 C60 22 14 68 14 128 C14 185 78 244 122 284 C166 244 230 185 230 128 C230 68 184 22 122 22 Z"/>
+    </clipPath>
+    <mask id="cutoutMask">
+      <rect x="0" y="0" width="260" height="290" fill="white"/>
+      <!-- Cutout for Letter P -->
+      <path fill="black" fill-rule="evenodd" d="
+        M72 74
+        L130 74
+        C166 74 188 95 188 125
+        C188 156 166 177 130 177
+        L103 177
+        L103 286
+        L72 286
+        Z
+        M103 102
+        L103 149
+        L128 149
+        C145 149 156 139 156 125
+        C156 111 145 102 128 102
+        Z
+      "/>
+      <!-- Cutout gap around green dot -->
+      <circle cx="206" cy="64" r="38" fill="black"/>
+    </mask>
+  </defs>
+
+  <!-- Split Indigo/Blue Pin with Transparent P & Dot Cutout -->
+  <g clip-path="url(#markPinClip)" mask="url(#cutoutMask)">
+    <rect x="0" y="0" width="122" height="290" fill="#16327A"/>
+    <rect x="122" y="0" width="138" height="290" fill="#1E64EC"/>
+  </g>
+
+  <!-- Green Availability Spot Dot -->
+  <circle cx="206" cy="64" r="27" fill="#16A34A"/>
+</svg>

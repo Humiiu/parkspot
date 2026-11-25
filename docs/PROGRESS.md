@@ -114,7 +114,14 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 - **Dokumen Proposal (`PROPOSAL PARKSPOT UKK.docx`)**: Seluruh 18 diagram (17 revisi + 1 Use Case) telah **DITEMPEL SEMPURNA** ke naskah Word. Seluruh penanda placeholder kuning telah dihapus bersih.
 - **Sinkronisasi Daftar & Nomor Halaman**: `DAFTAR TABEL` (7 tabel), `DAFTAR GAMBAR` (43 gambar), `DAFTAR LAMPIRAN`, dan `DAFTAR ISI` telah **diperbarui dan diverifikasi menggunakan Word COM** dengan **0 error bookmark (`Error! Bookmark not defined.`)**.
 - **Skema DBML & ERD (`diagram/erd_parkspot.dbml` & `diagram/erd.png`)**: Field `pin_kasir` dan `barcode` telah dibersihkan di DBML, serta ditambah 2 kolom baru di `trx_parkir`: `waktu_bayar_qris` (`string`, ISO-8601) dan `nominal_bayar_qris` (`number`) untuk sinkronisasi pembayaran QRIS & pengecekan selisih jam di Gerbang Keluar.
-- **Status Tahap 1**: 🟢 **100% SELESAI & TUNTAS**. Siap melangkah ke **Tahap 2 (Backend Web Laravel)**.
+- **Status Tahap 1**: 🟢 **100% SELESAI & TUNTAS**. Siap melangkah ke **Tahap 1.5 (UI/UX)** lalu **Tahap 2 (Backend Web Laravel)**.
+
+---
+
+## Perancangan Brand Logo & UI/UX (24–25 November 2026)
+- **Logo Final Konsep 1** (🟢 **Selesai & Di-ACC**): 4 varian vektor SVG & PNG transparan HD tersimpan di `ppt_assets/logos/` (`parkspot_app_icon`, `parkspot_pin_mark`, `parkspot_logo_horizontal`, `parkspot_logo_mono_58mm`).
+- **Panduan Design System & Struktur UI/UX** (🟢 **Selesai**): [`docs/UI_UX_GUIDE.md`](file:///c:/xampp/htdocs/parkspot/docs/UI_UX_GUIDE.md) berisi palet warna Konsep 1, tipografi, komponen wajib, aturan anti-*AI slop* (90-8-2 & nol teks ngarang), serta pemetaan 5 proyek Stitch.
+- **Draf Awal Fondasi UI/UX di Google Stitch** (🟡 **In Progress — Redesain 1 Role per 1 Role**): 5 proyek terpisah per role sudah dibuat (`8895180885612553636` + A1 `13918282190471041732`, `9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`), namun hasil generate serentak awal masih terasa *AI slop*. Diputuskan untuk membedah & memoles **1 role per 1 role** dengan standar desain bersih sebelum lanjut ke Figma.
 
 ---
 
@@ -127,6 +134,10 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
    - [x] Buat Skema ERD 3 Zona Warna + Tabel Pemetaan ke Firebase RTDB.
    - [x] Tempel seluruh 18 gambar diagram revisi ke dalam `PROPOSAL PARKSPOT UKK.docx`.
    - [x] Perbarui Daftar Isi, Daftar Tabel (7 tabel), Daftar Gambar (43 gambar), dan Daftar Lampiran beserta nomor halamannya.
+1.5. **Tahap 1.5: Perancangan Brand Logo & UI/UX (Stitch → Figma)** 🟡 **(IN PROGRESS)**
+   - [x] Finalisasi aset Logo Konsep 1 (`ppt_assets/logos/`) & *Design System Lock* (`docs/UI_UX_GUIDE.md`).
+   - [x] Buat 5 proyek Google Stitch terpisah per role (draf awal).
+   - [ ] Redesain & matangkan desain **1 role per 1 role** (anti-*AI slop*, 100% data riil 12 entitas) → poles di Figma.
 2. **Tahap 2: Refactor Database & Backend Web Laravel (`parkspot_web`)**
    - Refactor model/service ke 12 entitas standar.
    - Implementasi generator PDF 58mm dinamis (`barryvdh/laravel-dompdf`) & cetak iframe kasir.
