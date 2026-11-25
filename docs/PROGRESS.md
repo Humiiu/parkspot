@@ -118,10 +118,12 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 
 ---
 
-## Perancangan Brand Logo & UI/UX (24–25 November 2026)
+## Perancangan Brand Logo & UI/UX (24–26 November 2026)
 - **Logo Final Konsep 1** (🟢 **Selesai & Di-ACC**): 4 varian vektor SVG & PNG transparan HD tersimpan di `ppt_assets/logos/` (`parkspot_app_icon`, `parkspot_pin_mark`, `parkspot_logo_horizontal`, `parkspot_logo_mono_58mm`).
-- **Panduan Design System & Struktur UI/UX** (🟢 **Selesai**): [`docs/UI_UX_GUIDE.md`](file:///c:/xampp/htdocs/parkspot/docs/UI_UX_GUIDE.md) berisi palet warna Konsep 1, tipografi, komponen wajib, aturan anti-*AI slop* (90-8-2 & nol teks ngarang), serta pemetaan 5 proyek Stitch.
-- **Draf Awal Fondasi UI/UX di Google Stitch** (🟡 **In Progress — Redesain 1 Role per 1 Role**): 5 proyek terpisah per role sudah dibuat (`8895180885612553636` + A1 `13918282190471041732`, `9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`), namun hasil generate serentak awal masih terasa *AI slop*. Diputuskan untuk membedah & memoles **1 role per 1 role** dengan standar desain bersih sebelum lanjut ke Figma.
+- **Panduan Design System & Struktur UI/UX** (🟢 **Selesai**): [`docs/UI_UX_GUIDE.md`](file:///c:/Users/jundi/StudioProjects/parkspot/docs/UI_UX_GUIDE.md) berisi palet warna Konsep 1, tipografi, komponen wajib, aturan anti-*AI slop* (90-8-2 & nol teks ngarang), serta pemetaan 5 proyek Stitch.
+- **Desain UI/UX di Google Stitch (1 Role per 1 Role)** (🟡 **In Progress — Role 1 Selesai di Stitch, Role 2–5 Pending**):
+  - **Role 1 — Web Petugas POS** (`10274634024479243079`, Design System `assets/0a0fefeecd1047c58a236defa5788df7`): 🟢 **5 layar lengkap** (A1 Buka Shift, A2a Gerbang Masuk, A2b Gerbang Keluar, A3 Tutup Shift *Blind Closing*, A4 Denah Slot 2×6) selesai digenerate sekaligus dalam 1 prompt bersih tanpa duplikat & tanpa bug font Times New Roman; menyisakan catatan polesan teks minor untuk Figma.
+  - **Role 2–5** (`9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`): masih draf awal, menunggu redesain 1 prompt penuh per role.
 
 ---
 
@@ -137,7 +139,8 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
 1.5. **Tahap 1.5: Perancangan Brand Logo & UI/UX (Stitch → Figma)** 🟡 **(IN PROGRESS)**
    - [x] Finalisasi aset Logo Konsep 1 (`ppt_assets/logos/`) & *Design System Lock* (`docs/UI_UX_GUIDE.md`).
    - [x] Buat 5 proyek Google Stitch terpisah per role (draf awal).
-   - [ ] Redesain & matangkan desain **1 role per 1 role** (anti-*AI slop*, 100% data riil 12 entitas) → poles di Figma.
+   - [x] Redesain 1 prompt penuh **Role 1 — Web Petugas POS** (`10274634024479243079`: A1, A2a, A2b, A3, A4).
+   - [ ] Redesain 1 prompt penuh **Role 2–5** (Guest, Member Flutter, Admin, Owner) → poles final di Figma.
 2. **Tahap 2: Refactor Database & Backend Web Laravel (`parkspot_web`)**
    - Refactor model/service ke 12 entitas standar.
    - Implementasi generator PDF 58mm dinamis (`barryvdh/laravel-dompdf`) & cetak iframe kasir.

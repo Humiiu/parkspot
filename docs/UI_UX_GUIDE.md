@@ -47,17 +47,17 @@ Dokumen ini menjadi acuan tunggal (*Single Source of Truth*) saat merancang laya
 
 ---
 
-## 3. Proyek Google Stitch Terpisah per Role (Draf Awal UI/UX)
+## 3. Proyek Google Stitch Terpisah per Role (Progres UI/UX)
 
-Lima proyek terpisah per role telah dibuat di akun Google Stitch (menggunakan *Design System* `assets/1154960130078883943`). Kelima proyek di bawah ini berstatus **draf awal** (hasil generate awal masih terasa *AI slop* karena kelebihan badge/teks tambahan dan kartu bertumpuk) dan akan dibedah ulang **1 role per 1 role** sebelum dipoles di Figma:
+Lima proyek terpisah per role dibuat di akun Google Stitch. **Role 1 (Web Petugas POS)** telah dibuat ulang bersih dalam 1 prompt penuh 5 layar (menggunakan *Design System* baru `assets/0a0fefeecd1047c58a236defa5788df7` tanpa bug font Times New Roman). Empat role lainnya (Role 2–5) masih berstatus **draf awal** dan akan dibedah ulang **1 role per 1 role** (1 prompt penuh seluruh halaman role) sebelum dipoles di Figma:
 
-| No | Role / Platform | Nama Proyek di Google Stitch | Project ID | Layar Draf Awal yang Sudah Ada |
+| No | Role / Platform | Nama Proyek di Google Stitch | Project ID | Status & Layar yang Ada |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **Web Petugas POS** | `ParkSpot — 1. Web Petugas POS` *(+ `ParkSpot — UI/UX Design` untuk Buka Shift)* | `8895180885612553636` *(A1: `13918282190471041732`)* | Buka Shift (NFC/Darurat) & POS Gerbang Utama + Struk 58mm |
-| **2** | **Web Mobile Guest** | `ParkSpot — 2. Web Mobile Guest` | `9270633571946093993` | Karcis Digital Tamu, Argo Berjalan & Denah 2×6 |
-| **3** | **Mobile Member (Flutter)** | `ParkSpot — 3. Mobile Member (Flutter)` | `9250260375213188722` | Booking *Time-First*, Tombol Slot Terdekat & Grid 2×6 |
-| **4** | **Web Admin** | `ParkSpot — 4. Web Admin` | `10055703727946934483` | Dashboard Multi-Mall, Monitoring Denah 2×6 & Shift Aktif |
-| **5** | **Web Owner** | `ParkSpot — 5. Web Owner` | `10898913735978887920` | Rekap Multi-Mall Tunai vs QRIS & Audit *Blind Closing* |
+| **1** | **Web Petugas POS** | `ParkSpot — 1. Web Petugas POS` | `10274634024479243079` | 🟢 **5 Layar Lengkap (1 Prompt Penuh, 0 Duplikat):** A1 Buka Shift, A2a Gerbang Masuk, A2b Gerbang Keluar, A3 Tutup Shift (*Blind Closing*), A4 Denah Slot 2×6 *(tinggal polesan teks minor di Figma/HTML)* |
+| **2** | **Web Mobile Guest** | `ParkSpot — 2. Web Mobile Guest` | `9270633571946093993` | 🟡 Draf Awal: Karcis Digital Tamu, Argo Berjalan & Denah 2×6 |
+| **3** | **Mobile Member (Flutter)** | `ParkSpot — 3. Mobile Member (Flutter)` | `9250260375213188722` | 🟡 Draf Awal: Booking *Time-First*, Tombol Slot Terdekat & Grid 2×6 |
+| **4** | **Web Admin** | `ParkSpot — 4. Web Admin` | `10055703727946934483` | 🟡 Draf Awal: Dashboard Multi-Mall, Monitoring Denah 2×6 & Shift Aktif |
+| **5** | **Web Owner** | `ParkSpot — 5. Web Owner` | `10898913735978887920` | 🟡 Draf Awal: Rekap Multi-Mall Tunai vs QRIS & Audit *Blind Closing* |
 
 ### Prinsip Desain Anti-AI-Slop & Alur Kerja Berikutnya
 - **Fokus 1 Role per 1 Role sampai Matang**: Bedah struktur, isi riil, dan tampilan satu role terlebih dahulu sampai disepakati pengguna sebelum berpindah ke role berikutnya (menunggu pilihan role pertama dari pengguna).
@@ -69,10 +69,12 @@ Lima proyek terpisah per role telah dibuat di akun Google Stitch (menggunakan *D
 
 ## 4. Urutan Pengerjaan Layar Lanjutan di Figma (Turunan dari Fondasi)
 
-### Tahap A — Web Petugas POS (Desktop)
-- [ ] **A1. Layar Buka Shift** (Tap NFC HP vs Password Darurat + Alasan Darurat + info jadwal shift)
-- [ ] **A2. Pos Gerbang Utama (Gate In & Gate Out)** (Scan QR / Input Pelat / Karcis Hilang, tagih selisih jam QRIS, Pratinjau Struk 58mm *Dual-Action*)
-- [ ] **A3. Modal / Layar Tutup Shift (*Blind Cash Closing*)** (Input uang fisik tanpa melihat angka sistem + berita acara)
+### Tahap A — Web Petugas POS (Desktop) — 🟢 *5 Layar Selesai di Stitch (`10274634024479243079`), Siap Poles Minor di Figma*
+- [x] **A1. Layar Buka Shift** (Tap NFC HP vs Password Darurat + info jadwal shift) *(catatan Figma: lebarkan kartu tengah & hapus footer PN532)*
+- [x] **A2a. Pos Gerbang Masuk** (Scan QR Booking / Input Pelat, alokasi slot terdekat `A04`, relokasi overstay, Pratinjau Karcis 58mm *Dual-Action*) *(catatan Figma: hapus `Truk/Box`, `Denda Rp 25.000`, `Kontrol Palang`, `Sensor Loop OK`, & tempel logo SVG resmi)*
+- [x] **A2b. Pos Gerbang Keluar** (Scan QR / Karcis Hilang ketik pelat, strip amber selisih jam QRIS, Tunai/QRIS Loket, Pratinjau Struk 58mm *Dual-Action*, tabel tanpa total kas) *(catatan Figma: ganti `Member Platinum` → `Member`, hapus barcode struk & teks `Loop Sensor`)*
+- [x] **A3. Layar Tutup Shift (*Blind Cash Closing*)** (Ringkasan sesi non-nominal, input uang fisik, berita acara, otorisasi NFC/Darurat) *(catatan Figma: hapus catatan bawah `Latency 14ms`)*
+- [x] **A4. Denah Slot Parkir (Grid 2×6)** (Filter Lantai/Zona, 12 slot statis 2×6 warna 🟢/🟠/🔴) *(catatan Figma: hapus teks `REAL-TIME TELEMETRY` & `SENSOR: ULTRASONIC`)*
 
 ### Tahap B — Web Mobile Guest (Mobile Web, Tanpa Login)
 - [ ] **B1. Karcis Digital & Argo Berjalan** (via `?t=guest_token`, tombol Bayar QRIS & Lihat Denah)
