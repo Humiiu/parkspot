@@ -121,9 +121,13 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 ## Perancangan Brand Logo & UI/UX (24–27 November 2026)
 - **Logo Final Konsep 1** (🟢 **Selesai & Di-ACC**): 4 varian vektor SVG & PNG transparan HD tersimpan di `ppt_assets/logos/` (`parkspot_app_icon`, `parkspot_pin_mark`, `parkspot_logo_horizontal`, `parkspot_logo_mono_58mm`).
 - **Panduan Design System & Syarat Wajib UI/UX (*Deep Parking Navy — Modern Operational*)** (🟢 **Final & Di-ACC 27 Nov**): [`docs/UI_UX_GUIDE.md`](file:///c:/Users/jundi/StudioProjects/parkspot/docs/UI_UX_GUIDE.md) dikunci ke palet final **`Deep Parking Navy (#1B365D)` + `Steel Blue (#2E5A88)` + Netral Hangat `#F7F7F5`**, `Plus Jakarta Sans` + `JetBrains Mono`, detail mobil *Label → Nilai*, kertas thermal 58mm bergerigi, dan tombol `Cetak Ulang` berborder rapi.
-- **Desain UI/UX Live di OpenPencil (Siap `Ctrl+C` → `Ctrl+V` ke Figma Free)** (🟡 **In Progress — Role 1 Tuntas 5/5 Layar, Role 2–5 Pending**):
-  - **OpenPencil MCP** sudah terhubung live ke Antigravity & Claude Code (akun Claude Pro).
-  - **Role 1 — Web Petugas POS (5/5 Layar 🟢 Selesai & Seragam 100% di OpenPencil):** `A1. Buka Shift Kasir`, `A2a. Gerbang Masuk`, `A2b. Gerbang Keluar`, `A3. Tutup Shift (Blind Cash Closing)`, dan `A4. Denah Slot Parkir (Grid 2×6)` — seluruhnya seragam dalam palet *Deep Parking Navy `#1B365D`* dan 0% *AI slop*. Siap lanjut ke **Role 2–5** (Guest, Member Flutter, Admin, Owner).
+- **Desain UI/UX Live di OpenPencil (Siap `Ctrl+C` → `Ctrl+V` ke Figma Free)** (🟢 **Selesai 5/5 Role — 19/19 Layar Terverifikasi Visual, Menunggu Review/Revisi Pengguna**):
+  - **OpenPencil MCP** terhubung live ke Antigravity & Claude Code (akun Claude Pro).
+  - **Role 1 — Web Petugas POS (`Page 1`, 5 Layar 🟢):** `A1. Buka Shift Kasir`, `A2a. Gerbang Masuk`, `A2b. Gerbang Keluar`, `A3. Tutup Shift (Blind Cash Closing)`, `A4. Denah Slot Parkir (Grid 2×6)`.
+  - **Role 2 — Web Mobile Guest (`Role 2 — Web Mobile Guest`, 4 Layar 🟢):** `B1. Karcis Digital & Argo Berjalan`, `B2. Denah Panduan Slot (2×6)`, `B3a. Pembayaran QRIS (Midtrans)`, `B3b. Lunas & QR Gerbang Keluar`.
+  - **Role 3 — Mobile Member Flutter (`Role 3 — Mobile Member (Flutter)`, 4 Layar 🟢):** `C1. Profil & Kendaraan (Kode Keluarga)`, `C2. Beranda & Pilih Mall (Multi-Mall)`, `C3. Booking Time-First & Denah 2×6`, `C4. Tiket Aktif, Relokasi & QRIS`.
+  - **Role 4 — Web Admin (`Role 4 — Web Admin`, 4 Layar 🟢):** `D1. Dashboard Monitoring Denah (2×6)`, `D2. Master Lokasi, Tarif & Reset Plat`, `D3. Master Jadwal Shift & Tutup Paksa`, `D4. Log Aktivitas (Read-Only)`.
+  - **Role 5 — Web Owner (`Role 5 — Web Owner`, 2 Layar 🟢):** `E1. Rekap Pendapatan Multi-Mall & Audit Shift`, `E2. Kelola Jadwal Shift & Tutup Paksa (Owner)`.
   - **Arsip Draf Google Stitch (Referensi Lama):** Role 1 (`10274634024479243079`), Role 2–5 (`9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`).
 
 ---
@@ -137,11 +141,13 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
    - [x] Buat Skema ERD 3 Zona Warna + Tabel Pemetaan ke Firebase RTDB.
    - [x] Tempel seluruh 18 gambar diagram revisi ke dalam `PROPOSAL PARKSPOT UKK.docx`.
    - [x] Perbarui Daftar Isi, Daftar Tabel (7 tabel), Daftar Gambar (43 gambar), dan Daftar Lampiran beserta nomor halamannya.
-1.5. **Tahap 1.5: Perancangan Brand Logo & UI/UX (Stitch → Figma)** 🟡 **(IN PROGRESS)**
-   - [x] Finalisasi aset Logo Konsep 1 (`ppt_assets/logos/`) & *Design System Lock* (`docs/UI_UX_GUIDE.md`).
-   - [x] Buat 5 proyek Google Stitch terpisah per role (draf awal).
-   - [x] Redesain 1 prompt penuh **Role 1 — Web Petugas POS** (`10274634024479243079`: A1, A2a, A2b, A3, A4).
-   - [ ] Redesain 1 prompt penuh **Role 2–5** (Guest, Member Flutter, Admin, Owner) → poles final di Figma.
+1.5. **Tahap 1.5: Perancangan Brand Logo & UI/UX (OpenPencil → Figma)** 🟢 **(SELESAI 19/19 LAYAR — SIAP REVIEW & COPY KE FIGMA)**
+   - [x] Finalisasi aset Logo Konsep 1 (`ppt_assets/logos/`) & *Design System Lock* (`docs/UI_UX_GUIDE.md` — Deep Parking Navy `#1B365D`).
+   - [x] Desain lengkap **Role 1 — Web Petugas POS** (5 layar: A1, A2a, A2b, A3, A4) di OpenPencil.
+   - [x] Desain lengkap **Role 2 — Web Mobile Guest** (4 layar: B1, B2, B3a, B3b) di OpenPencil.
+   - [x] Desain lengkap **Role 3 — Mobile Member (Flutter)** (4 layar: C1, C2, C3, C4) di OpenPencil.
+   - [x] Desain lengkap **Role 4 — Web Admin** (4 layar: D1, D2, D3, D4) di OpenPencil.
+   - [x] Desain lengkap **Role 5 — Web Owner** (2 layar: E1, E2) di OpenPencil.
 2. **Tahap 2: Refactor Database & Backend Web Laravel (`parkspot_web`)**
    - Refactor model/service ke 12 entitas standar.
    - Implementasi generator PDF 58mm dinamis (`barryvdh/laravel-dompdf`) & cetak iframe kasir.

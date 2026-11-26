@@ -1,6 +1,6 @@
 # Panduan UI/UX & Design System ParkSpot
 
-Dokumen ini menjadi acuan tunggal (*Single Source of Truth*) saat merancang layar di **Google Stitch** maupun saat implementasi kode di **Web Laravel (Tailwind CSS)** dan **Mobile Flutter**, agar seluruh tampilan konsisten dengan logo **Konsep 1** dan hasil revisi di [`docs/REVISI.md`](file:///c:/xampp/htdocs/parkspot/docs/REVISI.md).
+Dokumen ini menjadi acuan tunggal (*Single Source of Truth*) saat merancang layar di **OpenPencil → Figma** maupun saat implementasi kode di **Web Laravel (Tailwind CSS)** dan **Mobile Flutter**, agar seluruh tampilan konsisten dengan logo **Konsep 1** dan hasil revisi di [`docs/REVISI.md`](file:///c:/xampp/htdocs/parkspot/docs/REVISI.md).
 
 ---
 
@@ -55,48 +55,49 @@ Arah desain final yang disepakati untuk seluruh 5 role ParkSpot adalah ***Deep P
 
 ---
 
-## 3. Proyek Google Stitch Terpisah per Role (Progres UI/UX)
+## 3. Struktur Halaman UI/UX di OpenPencil (5 Role — 19 Layar Lengkap)
 
-Lima proyek terpisah per role dibuat di akun Google Stitch. **Role 1 (Web Petugas POS)** telah dibuat ulang bersih dalam 1 prompt penuh 5 layar (menggunakan *Design System* baru `assets/0a0fefeecd1047c58a236defa5788df7` tanpa bug font Times New Roman). Empat role lainnya (Role 2–5) masih berstatus **draf awal** dan akan dibedah ulang **1 role per 1 role** (1 prompt penuh seluruh halaman role) sebelum dipoles di Figma:
+Seluruh desain UI/UX ParkSpot telah dikerjakan secara terstruktur di **OpenPencil** (5 halaman terpisah per role, seragam 100% memakai palet **Deep Parking Navy `#1B365D`** + **Warm Neutral `#F7F7F5`**, 0% *AI slop*, dan siap di-*copy-paste* ke Figma Free atau diekspor `.fig`):
 
-| No | Role / Platform | Nama Proyek di Google Stitch | Project ID | Status & Layar yang Ada |
-| :---: | :--- | :--- | :--- | :--- |
-| **1** | **Web Petugas POS** | `ParkSpot — 1. Web Petugas POS` | `10274634024479243079` | 🟢 **5 Layar Lengkap (1 Prompt Penuh, 0 Duplikat):** A1 Buka Shift, A2a Gerbang Masuk, A2b Gerbang Keluar, A3 Tutup Shift (*Blind Closing*), A4 Denah Slot 2×6 *(tinggal polesan teks minor di Figma/HTML)* |
-| **2** | **Web Mobile Guest** | `ParkSpot — 2. Web Mobile Guest` | `9270633571946093993` | 🟡 Draf Awal: Karcis Digital Tamu, Argo Berjalan & Denah 2×6 |
-| **3** | **Mobile Member (Flutter)** | `ParkSpot — 3. Mobile Member (Flutter)` | `9250260375213188722` | 🟡 Draf Awal: Booking *Time-First*, Tombol Slot Terdekat & Grid 2×6 |
-| **4** | **Web Admin** | `ParkSpot — 4. Web Admin` | `10055703727946934483` | 🟡 Draf Awal: Dashboard Multi-Mall, Monitoring Denah 2×6 & Shift Aktif |
-| **5** | **Web Owner** | `ParkSpot — 5. Web Owner` | `10898913735978887920` | 🟡 Draf Awal: Rekap Multi-Mall Tunai vs QRIS & Audit *Blind Closing* |
+| No | Role / Platform | Nama Halaman di OpenPencil | Ukuran Layar | Jumlah & Daftar Layar |
+| :---: | :--- | :--- | :---: | :--- |
+| **1** | **Web Petugas POS** | `Page 1` *(Web Petugas POS)* | `1440×900` | 🟢 **5 Layar:** `A1. Buka Shift Kasir`, `A2a. Gerbang Masuk`, `A2b. Gerbang Keluar`, `A3. Tutup Shift (Blind Cash Closing)`, `A4. Denah Slot Parkir (Grid 2×6)` |
+| **2** | **Web Mobile Guest** | `Role 2 — Web Mobile Guest` | `390×844` | 🟢 **4 Layar:** `B1. Karcis Digital & Argo Berjalan`, `B2. Denah Panduan Slot (2×6)`, `B3a. Pembayaran QRIS (Midtrans)`, `B3b. Lunas & QR Gerbang Keluar` |
+| **3** | **Mobile Member (Flutter)** | `Role 3 — Mobile Member (Flutter)` | `390×844` | 🟢 **4 Layar:** `C1. Profil & Kendaraan (Kode Keluarga)`, `C2. Beranda & Pilih Mall (Multi-Mall)`, `C3. Booking Time-First & Denah 2×6`, `C4. Tiket Aktif, Relokasi & QRIS` |
+| **4** | **Web Admin** | `Role 4 — Web Admin` | `1440×900` | 🟢 **4 Layar:** `D1. Dashboard Monitoring Denah (2×6)`, `D2. Master Lokasi, Tarif & Reset Plat`, `D3. Master Jadwal Shift & Tutup Paksa`, `D4. Log Aktivitas (Read-Only)` |
+| **5** | **Web Owner** | `Role 5 — Web Owner` | `1440×900` | 🟢 **2 Layar:** `E1. Rekap Pendapatan Multi-Mall & Audit Shift`, `E2. Kelola Jadwal Shift & Tutup Paksa (Owner)` |
 
-### Prinsip Desain Anti-AI-Slop & Alur Kerja Berikutnya
-- **Fokus 1 Role per 1 Role sampai Matang**: Bedah struktur, isi riil, dan tampilan satu role terlebih dahulu sampai disepakati pengguna sebelum berpindah ke role berikutnya (menunggu pilihan role pertama dari pengguna).
-- **Nol Teks Ngarang / Gimmick**: Hapus label fiktif atau tidak sesuai aturan (seperti `SLA 99.98%`, `SHA-256`, `ANPR`, `PPN 11%`, `Live Sensor`, serta toleransi 15/25 menit pasca-QRIS). Gunakan 100% data riil dari 12 entitas di [`docs/REVISI.md`](file:///c:/xampp/htdocs/parkspot/docs/REVISI.md).
-- **Aturan 90-8-2 & Tanpa *Nested Cards***: Sekitar 90% tampilan menggunakan warna netral bersih (`#FFFFFF` / `#F8FAFC` / `#0F172A`), 8% warna brand (`#16327A` / `#1E64EC`) hanya untuk aksi utama, dan 2% warna status (Hijau/Oranye/Merah) khusus untuk indikator slot parkir serta anomali kritis. Hindari kartu bertumpuk di dalam kartu agar tetap lega.
-- **Lanjut ke Figma**: Setelah struktur tiap role rapi di Stitch, hasil akhir diekspor dan dipoles di Figma sebelum implementasi Laravel & Flutter.
+> **Arsip Draf Google Stitch (Referensi Lama):** Role 1 (`10274634024479243079`), Role 2 (`9270633571946093993`), Role 3 (`9250260375213188722`), Role 4 (`10055703727946934483`), Role 5 (`10898913735978887920`). Alur aktif berpindah ke **OpenPencil** karena bebas duplikat layar dan langsung bisa *copy-paste* ke Figma.
 
 ---
 
-## 4. Urutan Pengerjaan Layar Lanjutan di Figma (Turunan dari Fondasi)
+## 4. Checklist Kelengkapan Layar (19/19 Layar Selesai di OpenPencil)
 
-### Tahap A — Web Petugas POS (Desktop) — 🟢 *5 Layar Selesai di Stitch (`10274634024479243079`), Siap Poles Minor di Figma*
-- [x] **A1. Layar Buka Shift** (Tap NFC HP vs Password Darurat + info jadwal shift) *(catatan Figma: lebarkan kartu tengah & hapus footer PN532)*
-- [x] **A2a. Pos Gerbang Masuk** (Scan QR Booking / Input Pelat, alokasi slot terdekat `A04`, relokasi overstay, Pratinjau Karcis 58mm *Dual-Action*) *(catatan Figma: hapus `Truk/Box`, `Denda Rp 25.000`, `Kontrol Palang`, `Sensor Loop OK`, & tempel logo SVG resmi)*
-- [x] **A2b. Pos Gerbang Keluar** (Scan QR / Karcis Hilang ketik pelat, strip amber selisih jam QRIS, Tunai/QRIS Loket, Pratinjau Struk 58mm *Dual-Action*, tabel tanpa total kas) *(catatan Figma: ganti `Member Platinum` → `Member`, hapus barcode struk & teks `Loop Sensor`)*
-- [x] **A3. Layar Tutup Shift (*Blind Cash Closing*)** (Ringkasan sesi non-nominal, input uang fisik, berita acara, otorisasi NFC/Darurat) *(catatan Figma: hapus catatan bawah `Latency 14ms`)*
-- [x] **A4. Denah Slot Parkir (Grid 2×6)** (Filter Lantai/Zona, 12 slot statis 2×6 warna 🟢/🟠/🔴) *(catatan Figma: hapus teks `REAL-TIME TELEMETRY` & `SENSOR: ULTRASONIC`)*
+### Role 1 — Web Petugas POS (Desktop `1440×900`) — 🟢 *5/5 Selesai & Terverifikasi Visual*
+- [x] **A1. Layar Buka Shift** (Tap NFC HP vs Password Darurat + info jadwal shift)
+- [x] **A2a. Pos Gerbang Masuk** (Input pelat fokus utama, Pindai QR Booking, alokasi slot terstruktur 4 kolom `SLOT A04`, Pratinjau Karcis 58mm bergerigi *Dual-Action*, tabel riwayat dengan tombol `Cetak Ulang`)
+- [x] **A2b. Pos Gerbang Keluar** (Pindai QR / Karcis hilang ketik pelat, peringatan merah tegas selisih jam QRIS tanpa toleransi fiktif, Tunai/QRIS Loket, Pratinjau Struk 58mm *Dual-Action* tanpa barcode, *Blind Cash Closing*)
+- [x] **A3. Layar Tutup Shift (*Blind Cash Closing*)** (Ringkasan sesi non-nominal, input uang fisik, berita acara, otorisasi NFC/Darurat)
+- [x] **A4. Denah Slot Parkir (Grid 2×6)** (Filter Lantai/Zona, 12 slot statis 2×6 warna 🟢/🟠/🔴)
 
-### Tahap B — Web Mobile Guest (Mobile Web, Tanpa Login)
-- [ ] **B1. Karcis Digital & Argo Berjalan** (via `?t=guest_token`, tombol Bayar QRIS & Lihat Denah)
-- [ ] **B2. Denah Panduan 2×6 & Pembayaran QRIS** (QRIS + status Lunas)
+### Role 2 — Web Mobile Guest (Mobile Web `390×844`, Tanpa Login) — 🟢 *4/4 Selesai & Terverifikasi Visual*
+- [x] **B1. Karcis Digital & Argo Berjalan** (Akses token karcis, info kendaraan terstruktur 2×2, badge `SLOT A04`, tagihan berjalan, tombol Bayar QRIS & Lihat Denah)
+- [x] **B2. Denah Panduan Slot (2×6)** (Highlight lokasi slot kendaraan tamu `A04 Anda` pada Grid 2×6 lengkap `A01`–`A12`)
+- [x] **B3a. Pembayaran QRIS (Midtrans)** (Total tagihan, kode QRIS, status menunggu pembayaran, tombol Cek Status & Buat QR Baru)
+- [x] **B3b. Lunas & QR Gerbang Keluar** (Status lunas, QR gerbang keluar, info aturan selisih jam di gerbang keluar, tombol Unduh Struk PDF 58mm)
 
-### Tahap C — Mobile Member (Flutter Android/iOS)
-- [ ] **C1. Login / Register & Profil Kendaraan** (Daftar plat + Kode Keluarga 6 digit maks. 2 akun)
-- [ ] **C2. Beranda & Pilih Mall (Multi-Mall Switcher)** (Kartu mall + tarif + jumlah slot kosong real-time)
-- [ ] **C3. Booking *Time-First* & Denah 2×6** (Pilih Tanggal, Jam, Durasi → buffer 30m → Denah 2×6 + tombol *"Pilihkan Slot Terdekat"*)
-- [ ] **C4. Tiket Aktif, Relokasi Info & Bayar QRIS** (QR Gerbang, status argo/overstay, notif relokasi slot otomatis)
+### Role 3 — Mobile Member (Flutter `390×844`) — 🟢 *4/4 Selesai & Terverifikasi Visual*
+- [x] **C1. Profil & Kendaraan (Kode Keluarga)** (Owner Utama + Kode Keluarga 6 digit maks. 2 akun + Anggota Keluarga + info reset plat STNK)
+- [x] **C2. Beranda & Pilih Mall (Multi-Mall)** (Banner shortcut tiket aktif + kartu 3 cabang mall dengan tarif & ketersediaan slot)
+- [x] **C3. Booking *Time-First* & Denah 2×6** (Pilih Tanggal/Jam/Durasi → buffer +30 menit otomatis → tombol 1-klik *"Pilihkan Slot Terdekat"* → Grid 2×6 → biaya booking awal 1 jam non-refundable)
+- [x] **C4. Tiket Aktif, Relokasi & QRIS** (Banner oranye relokasi otomatis overstay `A03 → A05` tanpa biaya tambahan, QR gerbang masuk, jadwal & batas kedatangan 15 menit)
 
-### Tahap D — Web Admin & Owner (Desktop)
-- [ ] **D1. Login & Dashboard Monitoring Denah 2×6** (Filter Mall → Lantai → Zona)
-- [ ] **D2. Master Data** (Lokasi, Area/Zona/Slot maks 12, Tarif per Lokasi, User, Kendaraan + Reset Plat)
-- [ ] **D3. Master Jadwal Shift & Tutup Paksa Shift** (Admin & Owner)
-- [ ] **D4. Rekap Owner Multi-Mall & Audit Shift** (Pisah Tunai vs QRIS, sorot merah selisih kas/absen darurat, Ekspor PDF/Excel)
-- [ ] **D5. Log Aktivitas (Read-Only)** (Filter mal/tanggal/jenis + sorot merah anomali)
+### Role 4 — Web Admin (Desktop `1440×900`) — 🟢 *4/4 Selesai & Terverifikasi Visual*
+- [x] **D1. Dashboard Monitoring Denah (2×6)** (Multi-Mall Switcher, 4 KPI operasional, filter Lantai/Zona, Grid 2×6 dengan sorotan merah `A03 OVERSTAY`)
+- [x] **D2. Master Lokasi, Tarif & Reset Plat** (Tabel `master_lokasi` 3 mall dengan soft-delete, `master_tarif` 4 komponen resmi, panel *Reset / Cabut Kepemilikan Plat* anti-troll STNK)
+- [x] **D3. Master Jadwal Shift & Tutup Paksa** (Jadwal Shift 1 & Shift 2, tabel shift berjalan sorot merah absen `Password Darurat`, tombol `Tutup Paksa Shift`)
+- [x] **D4. Log Aktivitas (Read-Only)** (Filter lokasi/tanggal/kategori + badge `Read-Only`, sorotan merah anomali selisih kas, tutup paksa shift, dan password darurat)
+
+### Role 5 — Web Owner (Desktop `1440×900`) — 🟢 *2/2 Selesai & Terverifikasi Visual*
+- [x] **E1. Rekap Pendapatan Multi-Mall & Audit Shift** (Filter Semua Mall + Ekspor PDF/Excel, pemisahan KPI & tabel Kas Tunai Laci vs Non-Tunai QRIS Bank, tabel Audit *Blind Cash Closing* dengan sorotan merah selisih kas & absen darurat)
+- [x] **E2. Kelola Jadwal Shift & Tutup Paksa (Owner)** (Kontrol jadwal & daftar shift berjalan lintas 3 mall + panel eksekusi *Tutup Paksa Shift* dengan blind input uang fisik & berita acara wajib)
