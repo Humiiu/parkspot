@@ -121,13 +121,14 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 ## Perancangan Brand Logo & UI/UX (24–27 November 2026)
 - **Logo Final Konsep 1** (🟢 **Selesai & Di-ACC**): 4 varian vektor SVG & PNG transparan HD tersimpan di `ppt_assets/logos/` (`parkspot_app_icon`, `parkspot_pin_mark`, `parkspot_logo_horizontal`, `parkspot_logo_mono_58mm`).
 - **Panduan Design System & Syarat Wajib UI/UX (*Deep Parking Navy — Modern Operational*)** (🟢 **Final & Di-ACC 27 Nov**): [`docs/UI_UX_GUIDE.md`](file:///c:/Users/jundi/StudioProjects/parkspot/docs/UI_UX_GUIDE.md) dikunci ke palet final **`Deep Parking Navy (#1B365D)` + `Steel Blue (#2E5A88)` + Netral Hangat `#F7F7F5`**, `Plus Jakarta Sans` + `JetBrains Mono`, detail mobil *Label → Nilai*, kertas thermal 58mm bergerigi, dan tombol `Cetak Ulang` berborder rapi.
-- **Desain UI/UX Live di OpenPencil (Siap `Ctrl+C` → `Ctrl+V` ke Figma Free)** (🟢 **Selesai 5/5 Role — 19/19 Layar Terverifikasi Visual, Menunggu Review/Revisi Pengguna**):
+- **Desain UI/UX Live di OpenPencil (Siap `Ctrl+C` → `Ctrl+V` ke Figma Free)** (🟡 **21/21 Layar `v2` Minimalis Selesai, Checklist Polesan Konsistensi Tercatat**):
   - **OpenPencil MCP** terhubung live ke Antigravity & Claude Code (akun Claude Pro).
-  - **Role 1 — Web Petugas POS (`Page 1`, 5 Layar 🟢):** `A1. Buka Shift Kasir`, `A2a. Gerbang Masuk`, `A2b. Gerbang Keluar`, `A3. Tutup Shift (Blind Cash Closing)`, `A4. Denah Slot Parkir (Grid 2×6)`.
-  - **Role 2 — Web Mobile Guest (`Role 2 — Web Mobile Guest`, 4 Layar 🟢):** `B1. Karcis Digital & Argo Berjalan`, `B2. Denah Panduan Slot (2×6)`, `B3a. Pembayaran QRIS (Midtrans)`, `B3b. Lunas & QR Gerbang Keluar`.
-  - **Role 3 — Mobile Member Flutter (`Role 3 — Mobile Member (Flutter)`, 4 Layar 🟢):** `C1. Profil & Kendaraan (Kode Keluarga)`, `C2. Beranda & Pilih Mall (Multi-Mall)`, `C3. Booking Time-First & Denah 2×6`, `C4. Tiket Aktif, Relokasi & QRIS`.
-  - **Role 4 — Web Admin (`Role 4 — Web Admin`, 4 Layar 🟢):** `D1. Dashboard Monitoring Denah (2×6)`, `D2. Master Lokasi, Tarif & Reset Plat`, `D3. Master Jadwal Shift & Tutup Paksa`, `D4. Log Aktivitas (Read-Only)`.
-  - **Role 5 — Web Owner (`Role 5 — Web Owner`, 2 Layar 🟢):** `E1. Rekap Pendapatan Multi-Mall & Audit Shift`, `E2. Kelola Jadwal Shift & Tutup Paksa (Owner)`.
+  - **Role 1 — Web Petugas POS (`Page 1`, 6 Layar `v2` 🟢):** `A0 v2. Login Web`, `A1 v2. Buka Shift Kasir`, `A2a v2. Gerbang Masuk`, `A2b v2. Gerbang Keluar`, `A3 v2. Tutup Shift`, `A4 v2. Denah Slot (2×6)`.
+  - **Role 2 — Web Mobile Guest (`Role 2 — Web Mobile Guest`, 4 Layar `v2` 🟢):** `B1 v2`, `B2 v2`, `B3a v2`, `B3b v2`.
+  - **Role 3 — Mobile Member Flutter (`Role 3 — Mobile Member (Flutter)`, 5 Layar `v2` 🟢):** `C0 v2. Masuk Akun Member`, `C1 v2`, `C2 v2`, `C3 v2`, `C4 v2`.
+  - **Role 4 — Web Admin (`Role 4 — Web Admin`, 4 Layar `v2` 🟢):** `D1 v2`, `D2 v2`, `D3 v2`, `D4 v2`.
+  - **Role 5 — Web Owner (`Role 5 — Web Owner`, 2 Layar `v2` 🟢):** `E1 v2`, `E2 v2`.
+  - **Audit Konsistensi `v2` (27 Nov):** Daftar temuan konsistensi navbar/sidebar, header mobile, privasi pelat tamu `B2 v2`, filter `D4 v2`, Top Bar `E2 v2`, dan detail mikro UI telah dicatat lengkap di Bagian 5 [`docs/UI_UX_GUIDE.md`](file:///c:/Users/jundi/StudioProjects/parkspot/docs/UI_UX_GUIDE.md).
   - **Arsip Draf Google Stitch (Referensi Lama):** Role 1 (`10274634024479243079`), Role 2–5 (`9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`).
 
 ---

@@ -55,19 +55,22 @@ Arah desain final yang disepakati untuk seluruh 5 role ParkSpot adalah ***Deep P
 
 ---
 
-## 3. Struktur Halaman UI/UX di OpenPencil (5 Role — 19 Layar Lengkap)
+## 3. Struktur Halaman UI/UX di OpenPencil (5 Role — 21 Layar `v2` Minimalis)
 
-Seluruh desain UI/UX ParkSpot telah dikerjakan secara terstruktur di **OpenPencil** (5 halaman terpisah per role, seragam 100% memakai palet **Deep Parking Navy `#1B365D`** + **Warm Neutral `#F7F7F5`**, 0% *AI slop*, dan siap di-*copy-paste* ke Figma Free atau diekspor `.fig`):
+Seluruh desain UI/UX ParkSpot telah dikerjakan di **OpenPencil** (5 halaman terpisah per role). Versi **`v2` (Minimalisme Fungsional)** diletakkan di sebelah kanan `v1` dengan standar final:
+- **Highlight Tombol Tunggal:** Pilihan opsi aktif (`Mobil/Motor`, `Tunai/QRIS Loket`, tab/menu aktif) memakai warna lembut (`#EEF2F6` + border `1.5px #1B365D`), sehingga **hanya 1 tombol eksekusi utama** yang memakai fill solid `#1B365D`.
+- **Gerbang Keluar Tanpa Input Uang Diterima/Kembalian:** Nominal dihitung otomatis sistem; petugas cukup melihat tagihan/selisih, memilih metode bayar, lalu klik konfirmasi & buka palang.
+- **Warna Denah Slot 2×6 Adem & Jelas:** Kosong (`#F0FDF4` + border `#4ADE80`), Booking (`#FFF7ED` + border `#FB923C`), Terisi (`#F4F4F5` + border `#8A8A93`), Overstay (`#FEE2E2` + border `2px #DC2626` + badge merah `Overstay` — bukan blok merah pekat).
 
-| No | Role / Platform | Nama Halaman di OpenPencil | Ukuran Layar | Jumlah & Daftar Layar |
+| No | Role / Platform | Nama Halaman di OpenPencil | Ukuran Layar | Layar `v2` yang Tersedia |
 | :---: | :--- | :--- | :---: | :--- |
-| **1** | **Web Petugas POS** | `Page 1` *(Web Petugas POS)* | `1440×900` | 🟢 **5 Layar:** `A1. Buka Shift Kasir`, `A2a. Gerbang Masuk`, `A2b. Gerbang Keluar`, `A3. Tutup Shift (Blind Cash Closing)`, `A4. Denah Slot Parkir (Grid 2×6)` |
-| **2** | **Web Mobile Guest** | `Role 2 — Web Mobile Guest` | `390×844` | 🟢 **4 Layar:** `B1. Karcis Digital & Argo Berjalan`, `B2. Denah Panduan Slot (2×6)`, `B3a. Pembayaran QRIS (Midtrans)`, `B3b. Lunas & QR Gerbang Keluar` |
-| **3** | **Mobile Member (Flutter)** | `Role 3 — Mobile Member (Flutter)` | `390×844` | 🟢 **4 Layar:** `C1. Profil & Kendaraan (Kode Keluarga)`, `C2. Beranda & Pilih Mall (Multi-Mall)`, `C3. Booking Time-First & Denah 2×6`, `C4. Tiket Aktif, Relokasi & QRIS` |
-| **4** | **Web Admin** | `Role 4 — Web Admin` | `1440×900` | 🟢 **4 Layar:** `D1. Dashboard Monitoring Denah (2×6)`, `D2. Master Lokasi, Tarif & Reset Plat`, `D3. Master Jadwal Shift & Tutup Paksa`, `D4. Log Aktivitas (Read-Only)` |
-| **5** | **Web Owner** | `Role 5 — Web Owner` | `1440×900` | 🟢 **2 Layar:** `E1. Rekap Pendapatan Multi-Mall & Audit Shift`, `E2. Kelola Jadwal Shift & Tutup Paksa (Owner)` |
+| **1** | **Web Petugas POS** | `Page 1` *(Web Petugas POS)* | `1440×900` | 🟢 **6 Layar `v2`:** `A0 v2. Login Web`, `A1 v2. Buka Shift Kasir`, `A2a v2. Gerbang Masuk`, `A2b v2. Gerbang Keluar`, `A3 v2. Tutup Shift`, `A4 v2. Denah Slot (2×6)` |
+| **2** | **Web Mobile Guest** | `Role 2 — Web Mobile Guest` | `390×844` | 🟢 **4 Layar `v2`:** `B1 v2. Karcis Digital & Argo`, `B2 v2. Denah Panduan (2×6)`, `B3a v2. Pembayaran QRIS`, `B3b v2. Lunas & QR Keluar` |
+| **3** | **Mobile Member (Flutter)** | `Role 3 — Mobile Member (Flutter)` | `390×844` | 🟢 **5 Layar `v2`:** `C0 v2. Masuk Akun Member`, `C1 v2. Profil & Kendaraan`, `C2 v2. Beranda & Pilih Mall`, `C3 v2. Booking Time-First & Denah 2×6`, `C4 v2. Tiket Aktif, Relokasi & QRIS` |
+| **4** | **Web Admin** | `Role 4 — Web Admin` | `1440×900` | 🟢 **4 Layar `v2`:** `D1 v2. Dashboard Monitoring Denah (2×6)`, `D2 v2. Master Lokasi, Tarif & Reset Plat`, `D3 v2. Jadwal Shift & Tutup Paksa`, `D4 v2. Log Aktivitas` |
+| **5** | **Web Owner** | `Role 5 — Web Owner` | `1440×900` | 🟢 **2 Layar `v2`:** `E1 v2. Rekap Pendapatan Multi-Mall & Audit Shift`, `E2 v2. Kelola Jadwal Shift & Tutup Paksa (Owner)` |
 
-> **Arsip Draf Google Stitch (Referensi Lama):** Role 1 (`10274634024479243079`), Role 2 (`9270633571946093993`), Role 3 (`9250260375213188722`), Role 4 (`10055703727946934483`), Role 5 (`10898913735978887920`). Alur aktif berpindah ke **OpenPencil** karena bebas duplikat layar dan langsung bisa *copy-paste* ke Figma.
+> **Arsip Draf Google Stitch (Referensi Lama):** Role 1 (`10274634024479243079`), Role 2 (`9270633571946093993`), Role 3 (`9250260375213188722`), Role 4 (`10055703727946934483`), Role 5 (`10898913735978887920`). Alur aktif berpindah ke **OpenPencil**.
 
 ---
 
@@ -101,3 +104,29 @@ Seluruh desain UI/UX ParkSpot telah dikerjakan secara terstruktur di **OpenPenci
 ### Role 5 — Web Owner (Desktop `1440×900`) — 🟢 *2/2 Selesai & Terverifikasi Visual*
 - [x] **E1. Rekap Pendapatan Multi-Mall & Audit Shift** (Filter Semua Mall + Ekspor PDF/Excel, pemisahan KPI & tabel Kas Tunai Laci vs Non-Tunai QRIS Bank, tabel Audit *Blind Cash Closing* dengan sorotan merah selisih kas & absen darurat)
 - [x] **E2. Kelola Jadwal Shift & Tutup Paksa (Owner)** (Kontrol jadwal & daftar shift berjalan lintas 3 mall + panel eksekusi *Tutup Paksa Shift* dengan blind input uang fisik & berita acara wajib)
+
+---
+
+## 5. Catatan Audit Konsistensi `v2` (Daftar Polesan Sebelum Tahap Ngoding)
+
+Hasil pengecekan menyeluruh seluruh 21 layar `v2` di OpenPencil (27 November 2026) — item di bawah dicatat untuk dirapikan sebelum/saat implementasi:
+
+### A. Konsistensi Navbar, Sidebar & Header
+- [ ] **Pola navigasi & ukuran logo web:** Role 1 (`A0–A4 v2`) memakai Top Bar dengan Monogram `P` `36×36`, sedangkan Role 4 & 5 (`D1–E2 v2`) memakai Sidebar kiri `220px` dengan Monogram `P` `32×32`. Putuskan konsistensi ukuran logo & pola navigasi antar-role web (dan putuskan apakah logo final memakai Monogram `P` atau Logo Konsep 1 ikon Pin di `ppt_assets/logos/`).
+- [ ] **Lebar Sidebar Admin (`D1–D4 v2`):** Lebar `220px` terlalu sempit hingga menu `Pengguna & Kendaraan` nyaris menempel garis kanan sidebar — perlu dilebarkan ke `240–248px`.
+- [ ] **Divider pojok kanan Top Bar Owner (`E1–E2 v2`):** Garis vertikal pemisah antara `Owner` dan `Keluar Akun` hilang (berbeda dari Role 1 & Role 4 yang memakai `Nama | Keluar Akun`).
+- [ ] **Top Bar `E2 v2` (Owner Shift):** Hapus tombol `Ekspor PDF`, `Ekspor Excel`, dan pemilih tanggal yang terbawa dari halaman rekap (`E1 v2`); tambahkan tombol `+ Tambah Jadwal` sejajar judul halaman seperti di `D3 v2`.
+- [ ] **Header Mobile Role 3 (`C1`, `C2`, `C4 v2`):** Samakan elemen pojok kanan atas (saat ini berubah-ubah antara teks `Member`, avatar `AP`, dan teks `Tiket Booking`).
+
+### B. Kejanggalan Logika / Alur
+- [ ] **`B2 v2` (Denah Panduan Guest):** Hapus tampilan pelat nomor mobil pengunjung lain dan info overstay orang lain dari layar tamu; cukup tampilkan status slot dan hanya pelat tamu sendiri (`B 1945 KPS` di `A04 Anda`).
+- [ ] **`D4 v2` (Log Aktivitas Admin):** Samakan dropdown lokasi Top Bar dengan filter lokasi di bawahnya (`Semua Lokasi` agar tidak bentrok dengan `Bintaro Jaya Xchange Mall`), dan nonaktifkan highlight biru pada tombol `Hanya Anomali (3)` selama seluruh 7 baris sedang ditampilkan.
+- [ ] **`A2b v2` (Gerbang Keluar Kasir):** Hapus tulisan `[CETAK ULANG]` di bawah kertas struk transaksi keluar baru (cap hanya muncul di dalam struk saat `reprint_count >= 1`).
+
+### C. Detail Mikro UI & Warna
+- [ ] **Garis divider `C1 v2`:** Ganti garis bawah `Kendaraan Terdaftar` dari hitam pekat `1.5px #18181B` menjadi abu tipis `1px #E4E4E7` agar seragam dengan seluruh layar lain.
+- [ ] **Radius Plat TNKB & border tombol sekunder:** Seragamkan radius Plat TNKB (`4px` atau `6px`) serta warna border tombol sekunder (saat ini tercampur `#D4D4D8` dan `#8A8A93`).
+- [ ] **Sinkronisasi detail denah `A4 v2` vs `D1 v2`:** Samakan keterangan slot `A05` (relokasi dari `A03`) dan tinggi `Jalur Kendaraan`.
+- [ ] **`D2 v2` (Master Tarif):** Ganti warna teks nominal kolom `Overstay / Jam` dari merah `#DC2626` ke warna netral/oranye agar tidak terbaca seperti error.
+- [ ] **`D3 v2` (Shift Admin):** Samakan gaya tombol `Tutup Paksa` antar baris petugas aktif (tidak hanya baris `Raka` yang solid merah).
+- [ ] **Teks *wrap* patah tanggung:** Rapikan `Rp 5.000/jam` di `B1 v2` (kata `jam` turun sendiri) dan `2 Jam · s.d. 15:00` di `C3 v2` (`15:00` turun sendiri).
