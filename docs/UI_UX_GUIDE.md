@@ -14,36 +14,50 @@ Dokumen ini menjadi acuan tunggal (*Single Source of Truth*) saat merancang laya
 
 ---
 
-## 2. Token Desain (*Design System Lock*)
+## 2. Token Desain & Syarat Wajib Pengerjaan (*Parking Signage System*)
 
-### A. Palet Warna Resmi
-- **Brand Primary**:
-  - Deep Indigo (Teks utama / Header / `Park`): `#16327A`
-  - Primary Blue (Tombol aksi utama / `Spot`): `#1E64EC`
-  - Soft Blue Tint (Hover / Highlight ringan): `#EFF6FF`
-- **Netral (Clean Modern Light)**:
-  - Canvas Background: `#F8FAFC`
-  - Card Surface: `#FFFFFF`
-  - Border Halus: `#E2E8F0`
+Arah desain resmi ParkSpot adalah **Papan Rambu & Tiket Parkir (*Parking Signage*)** — fungsional, tegas, berhierarki kuat, bukan "clean SaaS" generik buatan AI. Dirancang untuk operasional pos parkir berjam-jam (siang terik maupun pos redup) dan kejelasan instan di layar ponsel.
+
+### A. Palet Warna Resmi (Wajib Persis, Tanpa Warna Dekoratif Tambahan)
+- **Primer & Aksen Marka Jalan:**
+  - Deep Parking Navy (Primer / Sidebar / Header / Border Pelat): `#0B1F3A`
+  - Kuning Marka Jalan (KHUSUS Aksi Utama Dominan, Item Aktif, & Highlight Slot): `#FFC800` *(selalu dipasangkan dengan teks `#0B1F3A`, rasio kontras 13.5:1)*
+  - Biru Rambu (Info & Tautan Penting): `#0B4EA2`
+- **Netral Hangat (Bukan Abu Dingin Tailwind):**
+  - Latar Halaman: Off-White Hangat `#F4F4F0`
+  - Meja Struk / Tab Nonaktif (Kontras Ringan): `#E7E7E1`
+  - Permukaan Kartu: `#FFFFFF`
+  - Border Tegas / Halus: `#D4D4CE` / `#E4E4E0`
   - Text Primary: `#0F172A`
-  - Text Secondary / Muted: `#64748B`
-- **Warna Status Wajib (Seragam di Web, Mobile, & Guest)**:
-  - 🟢 **Hijau (`#16A34A` / bg `#DCFCE7`)**: Slot Kosong / Status Lunas / Shift Aktif
-  - 🟠 **Oranye (`#F59E0B` / bg `#FEF3C7`)**: Slot *Booking* Aktif (H-30 menit) / Peringatan Selisih Jam
-  - 🔴 **Merah (`#DC2626` / bg `#FEE2E2`)**: Slot Terisi / *Overstay* / Selisih Kas / Absen Darurat / Tutup Paksa Shift
+  - Text Secondary: `#5B6472`
+- **Warna Status Semantik (Hanya untuk Makna — Dipisahkan Tegas dari Kuning Tombol `#FFC800`):**
+  - 🟢 **Sukses / Kosong / Lunas / Shift Aktif:** `#16A34A` (`#15803D` untuk teks kontras AA)
+  - 🟠 **Peringatan / Booking H-30m / Relokasi Slot:** Oranye Tua `#EA580C` / `#C2410C` *(tidak memakai kuning pucat agar tidak bentrok dengan tombol aksi `#FFC800`)*
+  - 🔴 **Bahaya / Terisi / Overstay / Selisih Jam QRIS / Tutup Shift:** `#DC2626` (teks gelap `#991B1B` di atas `#FEF2F2` dengan garis kiri tebal `5px #DC2626`)
+- **Kontras Wajib:** Minimal **WCAG AA `4.5:1`** untuk seluruh teks.
 
-### B. Tipografi & Bentuk
-- **Font UI**: `Plus Jakarta Sans` atau `Inter` (Web & Flutter).
-- **Font Angka / Pelat / Struk**: `JetBrains Mono` / `Consolas` (*tabular-nums* agar nominal Rupiah & pelat nomor sejajar).
-- **Radius**: Kartu `12px` (`rounded-xl`), Tombol & Input `8px` (`rounded-lg`), Badge/Pill `9999px` (`rounded-full`).
+### B. Tipografi & Geometri
+- **Font UI:** `IBM Plex Sans` (tegas & industrial-modern; alternatif yang diizinkan: `Barlow` / `Inter Tight`).
+- **Font Operasional (Pelat, Nominal, Kode Slot, Jam, & Struk 58mm):** `JetBrains Mono` (*tabular-nums* agar angka sejajar lurus).
+- **Skala Kontras Jelas:** Pelat nomor (`32–38px` bold) & nominal tarif (`38–40px` bold) menjadi elemen terbesar di layar; label terkecil tetap terbaca (`>= 12px` untuk elemen UI).
+- **Radius Tegas & Konsisten:** **`4px–6px`** (`rounded` / `rounded-md`) dengan elemen bersudut tajam (`0px`) sebagai kontras papan rambu. **Hindari** sudut terlalu membulat di semua elemen (`rounded-full` / `rounded-xl` seragam), gradien ungu/biru, *glassmorphism*, bayangan tebal, dan emoji sebagai ikon.
 
-### C. Komponen Wajib Lintas Platform
-1. **Grid Denah Parkir Statis 2×6 (Maksimal 12 Slot/Zona)**:
-   - Setiap kartu slot menampilkan: Kode Slot (`A01`–`A12`), titik/bar warna status (🟢/🟠/🔴), dan pelat nomor (untuk Admin/Petugas) atau status singkat (untuk Member/Guest).
-2. **Pratinjau Struk 58mm + Tombol *Dual-Action***:
-   - Lebar sempit realistis bergaya kertas struk + tombol **"Cetak Struk (58mm)"** dan **"Unduh PDF"** (serta cap `[CETAK ULANG]` untuk cetak ulang).
-3. **Indikator Lokasi/Cabang (Multi-Mall)**:
-   - Terkunci (*read-only badge*) pada akun Petugas; bisa diganti (*dropdown switcher*) pada Admin/Owner; berbentuk kartu pilihan mall pada Member.
+### C. 10 Syarat Wajib Setiap Pengerjaan Layar (Anti-AI-Slop Checklist)
+1. **Pelat Nomor adalah Raja Layar:** Di layar operasional pos, tampilkan kotak pelat bergaya pelat asli (border tebal `2.5px #0B1F3A`, monospace sangat besar) sebagai titik fokus utama.
+2. **Satu Aksi Utama Sangat Dominan per Layar:** Tombol CTA utama (`h=54px`, `#FFC800` + teks `#0B1F3A` bold); aksi sekunder (`Unduh PDF`, `Pindai QR`, `Cetak Ulang`) harus jelas lebih kecil dan netral.
+3. **Nominal & Tarif Terbaca dari Jauh:** Tampilkan nominal besar dengan font monospace *tabular* + rincian hitung transparan (misal Total − QRIS = Sisa).
+4. **Hierarki Tanpa Badge Pil Pastel Berlebihan:** Gunakan jarak, ukuran, dan bobot font (serta kolom *Label → Nilai* dipisah garis vertikal tipis `1px`) agar informasi terbaca dalam 0,2 detik tanpa mikir. Maksimal 1 indikator status per area.
+5. **Beda Bobot Antar Zona (Bukan Kartu Putih Seragam Semua):** Pisahkan bobot navigasi gelap (`#0B1F3A`), area kerja terang (`#F4F4F0` + blok input putih `#FFFFFF`), dan meja cetak kontras (`#E7E7E1`).
+6. **Tab Papan Penunjuk Tegas:** Gunakan blok penanda lebar (`GERBANG MASUK` / `GERBANG KELUAR`, latar `#0B1F3A` + garis bawah `#FFC800`) alih-alih *segmented pill* ala iOS/shadcn.
+7. **Minimalkan Ikon:** Hindari ikon outline generik di setiap tab/judul/baris tabel; gunakan ikon sederhana hanya pada elemen kunci (`Mobil`/`Motor`, `Cetak`/`Unduh`).
+8. **Kertas Thermal 58mm Sungguhan:** Lebar sempit (`264px`), monospace, garis putus-putus, **tepi bergerigi (*sawtooth*) atas & bawah**, QR code tajam (karcis masuk), total tebal (struk keluar, tanpa barcode), diletakkan di atas latar kontras `#E7E7E1` + tombol *Dual-Action* (`Cetak Struk (58mm)` & `Unduh PDF 58mm`).
+9. **Tabel Riwayat Longgar & Tombol Aksi Nyata:** Jam monospace di kiri, pelat tebal, dan aksi `Cetak Ulang` berupa **tombol berborder tegas (`#0B1F3A`)** — bukan tautan biru polos. *(Di Gerbang Keluar, tetap dilarang menampilkan total kas tunai demi Blind Cash Closing!)*
+10. **Peringatan Kritis Berupa Blok Penuh Tegas:** Peringatan selisih jam QRIS / karcis hilang memakai blok lebar dengan garis kiri tebal `5px #DC2626` dan kontras teks tinggi — bukan banner kuning pucat.
+
+### D. Komponen Wajib Lintas Platform
+1. **Grid Denah Parkir Statis 2×6 (Maksimal 12 Slot/Zona):** Kode Slot (`A01`–`A12`), status warna (🟢/🟠/🔴), dan pelat nomor / status singkat.
+2. **Pratinjau Struk 58mm + Tombol *Dual-Action*** (`Cetak Struk (58mm)` & `Unduh PDF 58mm`, cap `[CETAK ULANG]` saat reprint).
+3. **Indikator Lokasi/Cabang (Multi-Mall):** Terkunci (*read-only*) pada Petugas; *dropdown switcher* pada Admin/Owner; kartu pilihan mall pada Member.
 
 ---
 

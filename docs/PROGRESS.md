@@ -118,12 +118,13 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 
 ---
 
-## Perancangan Brand Logo & UI/UX (24–26 November 2026)
+## Perancangan Brand Logo & UI/UX (24–27 November 2026)
 - **Logo Final Konsep 1** (🟢 **Selesai & Di-ACC**): 4 varian vektor SVG & PNG transparan HD tersimpan di `ppt_assets/logos/` (`parkspot_app_icon`, `parkspot_pin_mark`, `parkspot_logo_horizontal`, `parkspot_logo_mono_58mm`).
-- **Panduan Design System & Struktur UI/UX** (🟢 **Selesai**): [`docs/UI_UX_GUIDE.md`](file:///c:/Users/jundi/StudioProjects/parkspot/docs/UI_UX_GUIDE.md) berisi palet warna Konsep 1, tipografi, komponen wajib, aturan anti-*AI slop* (90-8-2 & nol teks ngarang), serta pemetaan 5 proyek Stitch.
-- **Desain UI/UX di Google Stitch (1 Role per 1 Role)** (🟡 **In Progress — Role 1 Selesai di Stitch, Role 2–5 Pending**):
-  - **Role 1 — Web Petugas POS** (`10274634024479243079`, Design System `assets/0a0fefeecd1047c58a236defa5788df7`): 🟢 **5 layar lengkap** (A1 Buka Shift, A2a Gerbang Masuk, A2b Gerbang Keluar, A3 Tutup Shift *Blind Closing*, A4 Denah Slot 2×6) selesai digenerate sekaligus dalam 1 prompt bersih tanpa duplikat & tanpa bug font Times New Roman; menyisakan catatan polesan teks minor untuk Figma.
-  - **Role 2–5** (`9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`): masih draf awal, menunggu redesain 1 prompt penuh per role.
+- **Panduan Design System & Syarat Wajib UI/UX (*Parking Signage*)** (🟢 **Diperbarui 27 Nov**): [`docs/UI_UX_GUIDE.md`](file:///c:/Users/jundi/StudioProjects/parkspot/docs/UI_UX_GUIDE.md) dikunci ke konsep **Papan Rambu & Tiket Parkir** (`#0B1F3A` Deep Navy + `#FFC800` Kuning Marka + `#0B4EA2` Biru Rambu + `#F4F4F0` Off-White Hangat, `IBM Plex Sans` + `JetBrains Mono`, radius tegas `4–6px`, dan 10 syarat wajib anti-*AI slop*).
+- **Desain UI/UX Live di OpenPencil (Siap `Ctrl+C` → `Ctrl+V` ke Figma Free)** (🟡 **In Progress — Role 1 A2a & A2b Selesai Redesain *Parking Signage***):
+  - **OpenPencil MCP** sudah terhubung live ke Antigravity & Claude Code (akun Claude Pro).
+  - **Role 1 — Web Petugas POS (`A2a` Kendaraan Masuk & `A2b` Kendaraan Keluar):** 🟢 Selesai redesain penuh bergaya **Papan Rambu & Tiket Parkir** (0 error kontras WCAG AA, kotak pelat raksasa, CTA kuning marka `#FFC800`, kertas thermal 58mm bergerigi + QR, blok peringatan selisih QRIS tegas, tombol `Cetak Ulang` berborder). Menunggu ACC pengguna untuk menyamakan `A1`, `A3`, `A4` lalu lanjut ke Role 2–5.
+  - **Arsip Draf Google Stitch (Referensi Lama):** Role 1 (`10274634024479243079`), Role 2–5 (`9270633571946093993`, `9250260375213188722`, `10055703727946934483`, `10898913735978887920`).
 
 ---
 
