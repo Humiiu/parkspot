@@ -90,7 +90,7 @@
                     </div>
                 </div>
 
-                <p class="text-xs text-[#71717A]">🔒 Setelah dikunci, laporan shift tidak dapat diubah.</p>
+                <p class="text-xs text-[#71717A]">Setelah dikunci, laporan shift tidak dapat diubah.</p>
 
                 <button type="submit"
                         class="w-full h-12 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-[15px] cursor-pointer">

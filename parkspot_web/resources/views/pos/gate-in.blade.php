@@ -17,7 +17,7 @@
                 </a>
             </div>
             <div class="flex items-center gap-4 pb-2.5 text-xs text-[#52525B]">
-                <span class="font-medium text-[#18181B]">🔒 {{ $lokasi['nama_lokasi'] ?? '-' }}</span>
+                <span class="font-medium text-[#18181B]">{{ $lokasi['nama_lokasi'] ?? '-' }}</span>
                 <span class="flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-[#16A34A]"></span>
                     <strong class="text-[#18181B]">{{ $jadwal['nama_shift'] ?? 'Shift Aktif' }}</strong>
@@ -33,7 +33,7 @@
 
             <div class="flex flex-col sm:flex-row gap-3">
                 <input id="input-plat-in" type="text" name="plat_or_qr" value="{{ old('plat_or_qr') }}" required autofocus
-                       placeholder="B 1945 KPS atau BKG-..."
+                       placeholder="X 0000 XXX"
                        class="flex-1 h-14 px-4 rounded-lg border-2 border-[#1B365D] bg-white font-mono-tabular text-[26px] font-bold uppercase tracking-wider text-[#18181B] focus:outline-none">
                 <button type="button" onclick="focusQrBooking()"
                         class="h-14 px-5 rounded-lg border-[1.5px] border-[#8A8A93] bg-white hover:bg-[#F4F4F5] text-sm font-semibold text-[#18181B] whitespace-nowrap cursor-pointer">
@@ -75,7 +75,7 @@
                         </div>
                         @if(!empty($receipt['relocated_from']))
                             <div class="text-xs font-semibold text-[#C2410C] mt-1">
-                                ↳ Relokasi otomatis dari {{ $receipt['relocated_from'] }} (tanpa biaya tambahan)
+                                 Relokasi otomatis dari {{ $receipt['relocated_from'] }} (tanpa biaya tambahan)
                             </div>
                         @endif
                     </div>
@@ -112,7 +112,7 @@
                                 <td class="py-3 pr-4 text-[#18181B]">
                                     <div>{{ $item['nama_zona'] }} · <strong>{{ $item['id_slot'] }}</strong></div>
                                     @if(!empty($item['relocated_from']))
-                                        <div class="text-xs font-medium text-[#C2410C]">↳ Relokasi dari {{ $item['relocated_from'] }}</div>
+                                        <div class="text-xs font-medium text-[#C2410C]">Relokasi dari {{ $item['relocated_from'] }}</div>
                                     @endif
                                 </td>
                                 <td class="py-3 text-right">

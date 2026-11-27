@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Denah Slot Parkir (2×6)')
+@section('title', 'Denah Slot Parkir')
 
 @section('content')
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
@@ -10,7 +10,7 @@
             <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Denah slot parkir</h1>
         </div>
         <div class="flex items-center gap-4 text-xs text-[#52525B]">
-            <span class="font-medium text-[#18181B]">🔒 {{ $lokasi['nama_lokasi'] ?? '-' }}</span>
+            <span class="font-medium text-[#18181B]"> {{ $lokasi['nama_lokasi'] ?? '-' }}</span>
             <span class="flex items-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-[#16A34A]"></span>
                 <strong class="text-[#18181B]">{{ $jadwal['nama_shift'] ?? 'Shift Aktif' }}</strong>
