@@ -31,6 +31,14 @@ class AdminWebController extends Controller
     {
         $locations = $this->firebase->get('master_lokasi') ?? [];
         $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+
+        // Ambil seluruh data denah 1 mall secara PARALEL (1 round-trip!)
+        $this->firebase->getMany([
+            "master_area_parkir/{$activeLocId}",
+            "master_zona_parkir/{$activeLocId}",
+            "master_slot_parkir/{$activeLocId}",
+            "trx_parkir/{$activeLocId}",
+        ]);
         $this->parkingService->syncLocationState($activeLocId);
 
         $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
@@ -118,15 +126,28 @@ class AdminWebController extends Controller
     // ===================== D2. MASTER DATA (3 SUB-TAB: LOKASI/TARIF/RESET, AREA/ZONA/SLOT, USER/NFC) =====================
     public function showMaster(Request $request): View
     {
-        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $locations = $boot['master_lokasi'] ?? [];
         $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
         $tab = $request->query('tab', 'lokasi-tarif');
+
+        $batchPaths = [
+            "master_tarif/{$activeLocId}",
+            "master_area_parkir/{$activeLocId}",
+            "master_zona_parkir/{$activeLocId}",
+            "master_slot_parkir/{$activeLocId}",
+        ];
+        foreach (array_keys($locations) as $locKey) {
+            $batchPaths[] = "master_zona_parkir/{$locKey}";
+            $batchPaths[] = "master_slot_parkir/{$locKey}";
+        }
+        $this->firebase->getMany(array_unique($batchPaths));
 
         $tariffs = $this->firebase->get("master_tarif/{$activeLocId}") ?? [];
         $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
         $zones = $this->firebase->get("master_zona_parkir/{$activeLocId}") ?? [];
         $slots = $this->firebase->get("master_slot_parkir/{$activeLocId}") ?? [];
-        $users = $this->firebase->get('master_user') ?? [];
+        $users = $boot['master_user'] ?? [];
 
         // Hitung kapasitas zona/slot per mall
         $locationStats = [];
@@ -297,11 +318,16 @@ class AdminWebController extends Controller
     // ===================== D3. JADWAL SHIFT, TUTUP PAKSA & AUDIT SELISIH KAS =====================
     public function showShift(Request $request): View
     {
-        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $locations = $boot['master_lokasi'] ?? [];
         $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
         $tab = $request->query('tab', 'berjalan');
 
-        $users = $this->firebase->get('master_user') ?? [];
+        $this->firebase->getMany([
+            "master_jadwal_shift/{$activeLocId}",
+            "trx_shift_petugas/{$activeLocId}",
+        ]);
+        $users = $boot['master_user'] ?? [];
         $schedules = $this->firebase->get("master_jadwal_shift/{$activeLocId}") ?? [];
         $shifts = $this->firebase->get("trx_shift_petugas/{$activeLocId}") ?? [];
 
@@ -384,8 +410,9 @@ class AdminWebController extends Controller
     // ===================== D4. LOG AKTIVITAS (READ-ONLY MURNI TANPA CSV) =====================
     public function showLogs(Request $request): View
     {
-        $locations = $this->firebase->get('master_lokasi') ?? [];
-        $users = $this->firebase->get('master_user') ?? [];
+        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $locations = $boot['master_lokasi'] ?? [];
+        $users = $boot['master_user'] ?? [];
 
         $filterLokasi = $request->query('lokasi', 'ALL');
         $filterKategori = $request->query('kategori', 'ALL');
@@ -398,6 +425,8 @@ class AdminWebController extends Controller
         $targetLocs = $filterLokasi !== 'ALL'
             ? [$filterLokasi]
             : array_merge(array_keys($locations), ['GLOBAL']);
+
+        $this->firebase->getMany(array_map(fn($k) => "log_aktivitas/{$k}", $targetLocs));
 
         foreach ($targetLocs as $locKey) {
             $locLogs = $this->firebase->get("log_aktivitas/{$locKey}") ?? [];

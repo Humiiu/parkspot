@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use Carbon\Carbon;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -11,6 +13,28 @@ class FirebaseService
 {
     protected string $baseUrl;
     protected ?string $secret;
+
+    /**
+     * Cache memori per 1 request HTTP (mencegah panggilan duplikat ke path atau sub-path yang sama).
+     * @var array<string, mixed>
+     */
+    protected array $memoryCache = [];
+
+    /**
+     * Node master yang relatif jarang berubah -> boleh di-cache 60 detik di file cache lokal
+     * dan otomatis di-invalidate tiap kali ada operasi set/update/push/delete.
+     * Node real-time (master_slot_parkir, trx_*, idx_*, log_aktivitas) TIDAK PERNAH di-cache lintas request!
+     */
+    protected const CACHEABLE_PREFIXES = [
+        'master_lokasi',
+        'master_area_parkir',
+        'master_zona_parkir',
+        'master_tarif',
+        'master_user',
+        'master_jadwal_shift',
+    ];
+
+    protected const MASTER_CACHE_TTL = 60;
 
     public function __construct()
     {
@@ -22,12 +46,130 @@ class FirebaseService
         $this->secret = config('firebase.database_secret');
     }
 
+    protected function normalizePath(string $path): string
+    {
+        return trim($path, '/');
+    }
+
+    protected function isCacheableMaster(string $cleanPath): bool
+    {
+        $root = explode('/', $cleanPath, 2)[0] ?? '';
+        return in_array($root, self::CACHEABLE_PREFIXES, true);
+    }
+
+    protected function cacheKey(string $cleanPath): string
+    {
+        return 'fb_master:' . $cleanPath;
+    }
+
+    /**
+     * Coba baca data dari memori request (termasuk sub-path dari parent yang sudah diunduh).
+     */
+    protected function readFromMemory(string $cleanPath, bool &$hit): mixed
+    {
+        if (array_key_exists($cleanPath, $this->memoryCache)) {
+            $hit = true;
+            return $this->memoryCache[$cleanPath];
+        }
+
+        // Cek apakah parent path sudah ada di memoryCache (mis. master_slot_parkir/LOC_BXC -> ambil A04)
+        $segments = explode('/', $cleanPath);
+        for ($i = count($segments) - 1; $i >= 1; $i--) {
+            $parent = implode('/', array_slice($segments, 0, $i));
+            if (array_key_exists($parent, $this->memoryCache)) {
+                $hit = true;
+                $cursor = $this->memoryCache[$parent];
+                foreach (array_slice($segments, $i) as $seg) {
+                    if (!is_array($cursor) || !array_key_exists($seg, $cursor)) {
+                        return null;
+                    }
+                    $cursor = $cursor[$seg];
+                }
+                return $cursor;
+            }
+        }
+
+        $hit = false;
+        return null;
+    }
+
+    /**
+     * Coba baca data master dari Laravel file Cache (termasuk sub-path dari parent master yang sudah di-cache).
+     */
+    protected function readFromMasterCache(string $cleanPath, bool &$hit): mixed
+    {
+        if (!$this->isCacheableMaster($cleanPath)) {
+            $hit = false;
+            return null;
+        }
+
+        $sentinel = '__FB_MISS__';
+        $exact = Cache::get($this->cacheKey($cleanPath), $sentinel);
+        if ($exact !== $sentinel) {
+            $hit = true;
+            $this->memoryCache[$cleanPath] = $exact;
+            return $exact;
+        }
+
+        $segments = explode('/', $cleanPath);
+        for ($i = count($segments) - 1; $i >= 1; $i--) {
+            $parent = implode('/', array_slice($segments, 0, $i));
+            $parentVal = Cache::get($this->cacheKey($parent), $sentinel);
+            if ($parentVal !== $sentinel) {
+                $hit = true;
+                $this->memoryCache[$parent] = $parentVal;
+                $cursor = $parentVal;
+                foreach (array_slice($segments, $i) as $seg) {
+                    if (!is_array($cursor) || !array_key_exists($seg, $cursor)) {
+                        return null;
+                    }
+                    $cursor = $cursor[$seg];
+                }
+                return $cursor;
+            }
+        }
+
+        $hit = false;
+        return null;
+    }
+
+    /**
+     * Bersihkan cache memori & cache master ketika ada penulisan pada path terkait.
+     */
+    protected function invalidateCache(string $path): void
+    {
+        $cleanPath = $this->normalizePath($path);
+        $segments = explode('/', $cleanPath);
+
+        // Hapus key itu sendiri, semua ancestor, dan semua child dari memoryCache
+        foreach (array_keys($this->memoryCache) as $cachedKey) {
+            if (
+                $cachedKey === $cleanPath ||
+                str_starts_with($cachedKey, $cleanPath . '/') ||
+                str_starts_with($cleanPath, $cachedKey . '/')
+            ) {
+                unset($this->memoryCache[$cachedKey]);
+            }
+        }
+
+        // Jika termasuk node master, hapus juga dari file Cache Laravel (root, level-2, dan path penuh)
+        if ($this->isCacheableMaster($cleanPath)) {
+            Cache::forget($this->cacheKey($cleanPath));
+            if (count($segments) >= 1) {
+                Cache::forget($this->cacheKey($segments[0]));
+            }
+            if (count($segments) >= 2) {
+                Cache::forget($this->cacheKey($segments[0] . '/' . $segments[1]));
+            }
+        }
+    }
+
     /**
      * Susun URL REST Firebase RTDB lengkap dengan .json, auth, dan query params opsional.
      */
     protected function buildUrl(string $path, array $query = []): string
     {
-        $cleanPath = ltrim($path, '/');
+        $cleanPath = $this->normalizePath($path);
         $url = $this->baseUrl . $cleanPath . '.json';
 
         if (!empty($this->secret)) {
@@ -42,21 +184,109 @@ class FirebaseService
     }
 
     /**
+     * Ambil banyak path Firebase sekaligus secara PARALEL (Http::pool / curl_multi)
+     * untuk memangkas latency 6-14 panggilan berurutan menjadi 1 kali perjalanan.
+     *
+     * @param array<int|string, string> $paths
+     * @return array<string, mixed>
+     */
+    public function getMany(array $paths): array
+    {
+        $results = [];
+        $toFetch = [];
+
+        foreach ($paths as $path) {
+            $clean = $this->normalizePath((string)$path);
+            if ($clean === '') continue;
+
+            $hit = false;
+            $val = $this->readFromMemory($clean, $hit);
+            if ($hit) {
+                $results[$clean] = $val;
+                continue;
+            }
+
+            $val = $this->readFromMasterCache($clean, $hit);
+            if ($hit) {
+                $results[$clean] = $val;
+                continue;
+            }
+
+            $toFetch[$clean] = $this->buildUrl($clean);
+        }
+
+        if (!empty($toFetch)) {
+            try {
+                $responses = Http::pool(function (Pool $pool) use ($toFetch) {
+                    foreach ($toFetch as $clean => $url) {
+                        $pool->as($clean)->timeout(10)->get($url);
+                    }
+                });
+
+                foreach ($toFetch as $clean => $url) {
+                    $resp = $responses[$clean] ?? null;
+                    $data = null;
+                    if ($resp && !($resp instanceof \Throwable) && $resp->successful()) {
+                        $data = $resp->json();
+                    } elseif ($resp instanceof \Throwable) {
+                        Log::error("Firebase POOL GET exception on {$clean}: " . $resp->getMessage());
+                    }
+
+                    $this->memoryCache[$clean] = $data;
+                    if ($this->isCacheableMaster($clean)) {
+                        Cache::put($this->cacheKey($clean), $data, self::MASTER_CACHE_TTL);
+                    }
+                    $results[$clean] = $data;
+                }
+            } catch (\Throwable $e) {
+                Log::error('Firebase POOL GET fatal error: ' . $e->getMessage());
+                foreach (array_keys($toFetch) as $clean) {
+                    $results[$clean] = $this->get($clean);
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
      * Ambil data dari Firebase RTDB pada path tertentu (GET).
      */
     public function get(string $path, array $query = []): mixed
     {
-        try {
-            $response = Http::timeout(12)->get($this->buildUrl($path, $query));
+        $clean = $this->normalizePath($path);
 
-            if ($response->successful()) {
-                return $response->json();
+        if (empty($query)) {
+            $hit = false;
+            $val = $this->readFromMemory($clean, $hit);
+            if ($hit) {
+                return $val;
             }
 
-            Log::warning("Firebase GET failed on {$path}: " . $response->body());
+            $val = $this->readFromMasterCache($clean, $hit);
+            if ($hit) {
+                return $val;
+            }
+        }
+
+        try {
+            $response = Http::timeout(10)->get($this->buildUrl($clean, $query));
+
+            if ($response->successful()) {
+                $data = $response->json();
+                if (empty($query)) {
+                    $this->memoryCache[$clean] = $data;
+                    if ($this->isCacheableMaster($clean)) {
+                        Cache::put($this->cacheKey($clean), $data, self::MASTER_CACHE_TTL);
+                    }
+                }
+                return $data;
+            }
+
+            Log::warning("Firebase GET failed on {$clean}: " . $response->body());
             return null;
         } catch (\Throwable $e) {
-            Log::error("Firebase GET exception on {$path}: " . $e->getMessage());
+            Log::error("Firebase GET exception on {$clean}: " . $e->getMessage());
             return null;
         }
     }
@@ -66,8 +296,9 @@ class FirebaseService
      */
     public function set(string $path, mixed $data): bool
     {
+        $this->invalidateCache($path);
         try {
-            $response = Http::timeout(12)->put($this->buildUrl($path), $data);
+            $response = Http::timeout(10)->put($this->buildUrl($path), $data);
             if (!$response->successful()) {
                 Log::warning("Firebase SET failed on {$path}: " . $response->body());
             }
@@ -83,8 +314,9 @@ class FirebaseService
      */
     public function update(string $path, array $data): bool
     {
+        $this->invalidateCache($path);
         try {
-            $response = Http::timeout(12)->patch($this->buildUrl($path), $data);
+            $response = Http::timeout(10)->patch($this->buildUrl($path), $data);
             if (!$response->successful()) {
                 Log::warning("Firebase UPDATE failed on {$path}: " . $response->body());
             }
@@ -100,8 +332,9 @@ class FirebaseService
      */
     public function push(string $path, array $data): ?string
     {
+        $this->invalidateCache($path);
         try {
-            $response = Http::timeout(12)->post($this->buildUrl($path), $data);
+            $response = Http::timeout(10)->post($this->buildUrl($path), $data);
 
             if ($response->successful()) {
                 $result = $response->json();
@@ -120,8 +353,9 @@ class FirebaseService
      */
     public function delete(string $path): bool
     {
+        $this->invalidateCache($path);
         try {
-            $response = Http::timeout(12)->delete($this->buildUrl($path));
+            $response = Http::timeout(10)->delete($this->buildUrl($path));
             return $response->successful();
         } catch (\Throwable $e) {
             Log::error("Firebase DELETE exception on {$path}: " . $e->getMessage());

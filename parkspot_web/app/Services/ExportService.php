@@ -16,12 +16,21 @@ class ExportService
      */
     public function buildOwnerReport(?string $filterLokasi = 'ALL', ?string $filterTanggal = null): array
     {
-        $locations = $this->firebase->get('master_lokasi') ?? [];
-        $users = $this->firebase->get('master_user') ?? [];
+        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $locations = $boot['master_lokasi'] ?? [];
+        $users = $boot['master_user'] ?? [];
 
         $targetLocations = ($filterLokasi && $filterLokasi !== 'ALL' && isset($locations[$filterLokasi]))
             ? [$filterLokasi => $locations[$filterLokasi]]
             : $locations;
+
+        // Ambil trx_parkir & trx_shift_petugas semua mall secara PARALEL (1 round-trip!)
+        $batchPaths = [];
+        foreach (array_keys($targetLocations) as $locId) {
+            $batchPaths[] = "trx_parkir/{$locId}";
+            $batchPaths[] = "trx_shift_petugas/{$locId}";
+        }
+        $this->firebase->getMany($batchPaths);
 
         $totalPendapatan = 0;
         $totalTunai = 0;

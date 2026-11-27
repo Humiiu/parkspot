@@ -1,0 +1,19 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Penerus perintah Artisan dari root monorepo ParkSpot ke subfolder parkspot_web.
+ * Memungkinkan eksekusi `php artisan serve` dan perintah Laravel lainnya langsung dari root.
+ */
+
+$webDir = __DIR__ . DIRECTORY_SEPARATOR . 'parkspot_web';
+$targetArtisan = $webDir . DIRECTORY_SEPARATOR . 'artisan';
+
+if (!is_file($targetArtisan)) {
+    fwrite(STDERR, "File artisan tidak ditemukan di {$targetArtisan}\n");
+    exit(1);
+}
+
+chdir($webDir);
+
+require $targetArtisan;

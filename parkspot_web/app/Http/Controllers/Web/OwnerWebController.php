@@ -65,13 +65,21 @@ class OwnerWebController extends Controller
     // ===================== E2. KELOLA JADWAL SHIFT & TUTUP PAKSA (OWNER) =====================
     public function showShift(Request $request): View
     {
-        $locations = $this->firebase->get('master_lokasi') ?? [];
-        $users = $this->firebase->get('master_user') ?? [];
+        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $locations = $boot['master_lokasi'] ?? [];
+        $users = $boot['master_user'] ?? [];
         $filterLokasi = $request->query('lokasi', 'ALL');
 
         $targetLocs = ($filterLokasi !== 'ALL' && isset($locations[$filterLokasi]))
             ? [$filterLokasi => $locations[$filterLokasi]]
             : $locations;
+
+        $batchPaths = [];
+        foreach (array_keys($targetLocs) as $locId) {
+            $batchPaths[] = "trx_shift_petugas/{$locId}";
+            $batchPaths[] = "master_jadwal_shift/{$locId}";
+        }
+        $this->firebase->getMany($batchPaths);
 
         $activeShifts = [];
         $schedules = [];

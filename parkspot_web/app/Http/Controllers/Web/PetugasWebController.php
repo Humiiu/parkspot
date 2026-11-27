@@ -27,6 +27,21 @@ class PetugasWebController extends Controller
         return session('parkspot_user', []);
     }
 
+    protected function prefetchPosLocation(string $lokasiId): void
+    {
+        if ($lokasiId === '') return;
+        $this->firebase->getMany([
+            "trx_shift_petugas/{$lokasiId}",
+            "trx_parkir/{$lokasiId}",
+            "master_slot_parkir/{$lokasiId}",
+            "master_lokasi/{$lokasiId}",
+            "master_jadwal_shift/{$lokasiId}",
+            "master_area_parkir/{$lokasiId}",
+            "master_zona_parkir/{$lokasiId}",
+            "master_tarif/{$lokasiId}",
+        ]);
+    }
+
     protected function ensureActiveShift(): ?array
     {
         $user = $this->currentUser();
@@ -96,12 +111,13 @@ class PetugasWebController extends Controller
     // ===================== A2a. GERBANG MASUK =====================
     public function showGateIn(Request $request): View|RedirectResponse
     {
+        $user = $this->currentUser();
+        $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
         $shift = $this->ensureActiveShift();
         if (!$shift) {
             return redirect()->route('pos.shift')->with('error', 'Buka shift kasir terlebih dahulu sebelum mengoperasikan gerbang.');
         }
 
-        $user = $this->currentUser();
         $lokasiId = $user['assigned_id_lokasi'];
         $this->parkingService->syncLocationState($lokasiId);
 
@@ -188,12 +204,13 @@ class PetugasWebController extends Controller
     // ===================== A2b. GERBANG KELUAR =====================
     public function showGateOut(Request $request): View|RedirectResponse
     {
+        $user = $this->currentUser();
+        $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
         $shift = $this->ensureActiveShift();
         if (!$shift) {
             return redirect()->route('pos.shift')->with('error', 'Buka shift kasir terlebih dahulu.');
         }
 
-        $user = $this->currentUser();
         $lokasiId = $user['assigned_id_lokasi'];
         $lokasi = $this->firebase->get("master_lokasi/{$lokasiId}") ?? [];
         $jadwal = !empty($shift['id_jadwal'])
@@ -294,12 +311,13 @@ class PetugasWebController extends Controller
     // ===================== A3. TUTUP SHIFT (BLIND CASH CLOSING) =====================
     public function showCloseShift(): View|RedirectResponse
     {
+        $user = $this->currentUser();
+        $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
         $shift = $this->ensureActiveShift();
         if (!$shift) {
             return redirect()->route('pos.shift');
         }
 
-        $user = $this->currentUser();
         $lokasiId = $user['assigned_id_lokasi'];
         $lokasi = $this->firebase->get("master_lokasi/{$lokasiId}") ?? [];
         $jadwal = !empty($shift['id_jadwal'])
@@ -352,12 +370,13 @@ class PetugasWebController extends Controller
     // ===================== A4. DENAH SLOT PARKIR (GRID 2x6 — 3 WARNA) =====================
     public function showDenah(Request $request): View|RedirectResponse
     {
+        $user = $this->currentUser();
+        $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
         $shift = $this->ensureActiveShift();
         if (!$shift) {
             return redirect()->route('pos.shift');
         }
 
-        $user = $this->currentUser();
         $lokasiId = $user['assigned_id_lokasi'];
         $this->parkingService->syncLocationState($lokasiId);
 
