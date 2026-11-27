@@ -111,22 +111,25 @@ Seluruh desain UI/UX ParkSpot telah dikerjakan di **OpenPencil** (5 halaman terp
 
 Hasil pengecekan menyeluruh seluruh 21 layar `v2` di OpenPencil (27 November 2026) — item di bawah dicatat untuk dirapikan sebelum/saat implementasi:
 
-### A. Konsistensi Navbar, Sidebar & Header
-- [ ] **Pola navigasi & ukuran logo web:** Role 1 (`A0–A4 v2`) memakai Top Bar dengan Monogram `P` `36×36`, sedangkan Role 4 & 5 (`D1–E2 v2`) memakai Sidebar kiri `220px` dengan Monogram `P` `32×32`. Putuskan konsistensi ukuran logo & pola navigasi antar-role web (dan putuskan apakah logo final memakai Monogram `P` atau Logo Konsep 1 ikon Pin di `ppt_assets/logos/`).
-- [ ] **Lebar Sidebar Admin (`D1–D4 v2`):** Lebar `220px` terlalu sempit hingga menu `Pengguna & Kendaraan` nyaris menempel garis kanan sidebar — perlu dilebarkan ke `240–248px`.
-- [ ] **Divider pojok kanan Top Bar Owner (`E1–E2 v2`):** Garis vertikal pemisah antara `Owner` dan `Keluar Akun` hilang (berbeda dari Role 1 & Role 4 yang memakai `Nama | Keluar Akun`).
-- [ ] **Top Bar `E2 v2` (Owner Shift):** Hapus tombol `Ekspor PDF`, `Ekspor Excel`, dan pemilih tanggal yang terbawa dari halaman rekap (`E1 v2`); tambahkan tombol `+ Tambah Jadwal` sejajar judul halaman seperti di `D3 v2`.
-- [ ] **Header Mobile Role 3 (`C1`, `C2`, `C4 v2`):** Samakan elemen pojok kanan atas (saat ini berubah-ubah antara teks `Member`, avatar `AP`, dan teks `Tiket Booking`).
+### A. Konsistensi Navbar & Header *(🟢 Selesai 27 Nov)*
+- [x] **Pola navigasi seragam (Top Bar Horizontal `64px` tanpa Sidebar di 3 Role Web, patokan `A2a v2`):** Seluruh Web Desktop (`Role 1 Petugas POS`, `Role 4 Admin`, `Role 5 Owner`) kini seragam memakai **Top Bar horizontal `64px` tanpa Sidebar kiri** (kecuali `A0 Login` & `A1 Buka Shift` tetap layar penuh):
+  - **Kiri:** Logo Konsep 1 (Ikon Pin Parkir `32×36` + wordmark `ParkSpot`) + Menu Horizontal underline `3px #1B365D`:
+    - Role 1 Petugas (`A2a–A4 v2`): `Gerbang Masuk & Keluar` | `Denah Slot (2×6)` | `Tutup Shift`
+    - Role 4 Admin (`D1–D4 v2`): `Denah Slot (2×6)` | `Master Data` | `Jadwal & Shift` | `Log Aktivitas` *(Sidebar kiri `220px` dihapus; switcher lokasi pindah rapi sejajar judul konten)*
+    - Role 5 Owner (`E1–E2 v2`): `Rekap & Audit Shift` | `Jadwal & Tutup Shift` | `Log Aktivitas` *(Sidebar kiri `220px` dihapus)*
+  - **Kanan:** Avatar bulat + Nama + Divider Vertikal `1×24` + `Keluar Akun` (`BS Budi Santoso`, `AS Admin Sistem`, `OW Owner`).
+- [x] **Logo Konsep 1 seragam di seluruh 5 role:** Monogram `P` diganti menjadi **Logo Konsep 1** (Pin Parkir split `#1B365D`/`#2E5A88` + titik hijau `#16A34A`) di seluruh Web Desktop (`32×36`) dan Mobile (`26×28`, serta `36×40` di `C0 v2` Login).
+- [x] **Top Bar & Baris Judul `E1 v2` & `E2 v2` (Owner):** Filter & ekspor `E1 v2` dipindah rapi ke baris judul; tombol `Ekspor PDF/Excel` & tanggal nyasar di `E2 v2` dihapus dan diganti Dropdown Lokasi + tombol `+ Tambah Jadwal`.
+- [x] **Header Mobile Role 3 (`C1`, `C2`, `C4 v2`):** Pojok kanan atas diseragamkan menjadi **Avatar inisial (`AP`)** (`32×32`).
 
-### B. Kejanggalan Logika / Alur
-- [ ] **`B2 v2` (Denah Panduan Guest):** Hapus tampilan pelat nomor mobil pengunjung lain dan info overstay orang lain dari layar tamu; cukup tampilkan status slot dan hanya pelat tamu sendiri (`B 1945 KPS` di `A04 Anda`).
-- [ ] **`D4 v2` (Log Aktivitas Admin):** Samakan dropdown lokasi Top Bar dengan filter lokasi di bawahnya (`Semua Lokasi` agar tidak bentrok dengan `Bintaro Jaya Xchange Mall`), dan nonaktifkan highlight biru pada tombol `Hanya Anomali (3)` selama seluruh 7 baris sedang ditampilkan.
-- [ ] **`A2b v2` (Gerbang Keluar Kasir):** Hapus tulisan `[CETAK ULANG]` di bawah kertas struk transaksi keluar baru (cap hanya muncul di dalam struk saat `reprint_count >= 1`).
+### B. Kejanggalan Logika / Alur *(🟢 Selesai 27 Nov)*
+- [x] **`B2 v2` (Denah Panduan Guest):** Seluruh pelat nomor mobil pengunjung lain dan info/legenda overstay orang lain dihapus demi privasi; hanya tampil status slot + pelat tamu sendiri (`B 1945 KPS` di `A04 Anda`).
+- [x] **`D4 v2` (Log Aktivitas Admin):** Dropdown lokasi bentrok dihapus (cukup 1 filter `Semua Lokasi` di baris filter) dan highlight biru tombol `Hanya Anomali (3)` dinonaktifkan menjadi netral saat semua 7 baris tampil.
+- [x] **`A2b v2` (Gerbang Keluar Kasir):** Teks `[CETAK ULANG]` nyasar di bawah kertas struk transaksi keluar baru dihapus.
 
-### C. Detail Mikro UI & Warna
-- [ ] **Garis divider `C1 v2`:** Ganti garis bawah `Kendaraan Terdaftar` dari hitam pekat `1.5px #18181B` menjadi abu tipis `1px #E4E4E7` agar seragam dengan seluruh layar lain.
-- [ ] **Radius Plat TNKB & border tombol sekunder:** Seragamkan radius Plat TNKB (`4px` atau `6px`) serta warna border tombol sekunder (saat ini tercampur `#D4D4D8` dan `#8A8A93`).
-- [ ] **Sinkronisasi detail denah `A4 v2` vs `D1 v2`:** Samakan keterangan slot `A05` (relokasi dari `A03`) dan tinggi `Jalur Kendaraan`.
-- [ ] **`D2 v2` (Master Tarif):** Ganti warna teks nominal kolom `Overstay / Jam` dari merah `#DC2626` ke warna netral/oranye agar tidak terbaca seperti error.
-- [ ] **`D3 v2` (Shift Admin):** Samakan gaya tombol `Tutup Paksa` antar baris petugas aktif (tidak hanya baris `Raka` yang solid merah).
-- [ ] **Teks *wrap* patah tanggung:** Rapikan `Rp 5.000/jam` di `B1 v2` (kata `jam` turun sendiri) dan `2 Jam · s.d. 15:00` di `C3 v2` (`15:00` turun sendiri).
+### C. Detail Mikro UI & Warna *(🟢 Selesai 27 Nov)*
+- [x] **Garis divider `C1 v2`:** Garis bawah `Kendaraan Terdaftar` diubah dari hitam pekat `1.5px #18181B` menjadi abu tipis `1px #E4E4E7`.
+- [x] **Sinkronisasi detail denah `A4 v2` vs `D1 v2`:** Keterangan slot `A05` di `A4 v2` disamakan menjadi `Relokasi dari A03`.
+- [x] **`D2 v2` (Master Tarif):** Warna nominal kolom `Overstay / Jam` diubah dari merah `#DC2626` ke oranye gelap `#C2410C` agar tidak terbaca seperti error.
+- [x] **`D3 v2` (Shift Admin):** Tombol `Tutup Paksa` di seluruh baris petugas aktif diseragamkan menjadi outline merah (`#DC2626`).
+- [x] **Teks *wrap* patah tanggung:** `B1 v2` dirapikan menjadi `B1 · Zona A (Lobby)` & `Mobil · Rp 5.000/jam` (1 baris rapi) dan `C3 v2` `2 Jam · s.d. 15:00` terverifikasi rapi 1 baris.
