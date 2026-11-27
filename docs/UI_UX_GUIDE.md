@@ -60,7 +60,7 @@ Arah desain final yang disepakati untuk seluruh 5 role ParkSpot adalah ***Deep P
 Seluruh desain UI/UX ParkSpot telah dikerjakan di **OpenPencil** (5 halaman terpisah per role). Versi **`v2` (Minimalisme Fungsional)** diletakkan di sebelah kanan `v1` dengan standar final:
 - **Highlight Tombol Tunggal:** Pilihan opsi aktif (`Mobil/Motor`, `Tunai/QRIS Loket`, tab/menu aktif) memakai warna lembut (`#EEF2F6` + border `1.5px #1B365D`), sehingga **hanya 1 tombol eksekusi utama** yang memakai fill solid `#1B365D`.
 - **Gerbang Keluar Tanpa Input Uang Diterima/Kembalian:** Nominal dihitung otomatis sistem; petugas cukup melihat tagihan/selisih, memilih metode bayar, lalu klik konfirmasi & buka palang.
-- **Warna Denah Slot 2×6 Adem & Jelas:** Kosong (`#F0FDF4` + border `#4ADE80`), Booking (`#FFF7ED` + border `#FB923C`), Terisi (`#F4F4F5` + border `#8A8A93`), Overstay (`#FEE2E2` + border `2px #DC2626` + badge merah `Overstay` — bukan blok merah pekat).
+- **Warna Denah Slot 2×6 Sesuai Proposal (3 Warna Resmi — Adem & Jelas):** 🟢 Kosong (`#F0FDF4` + border `#4ADE80`), 🟠 Booking H-30m (`#FFF7ED` + border `#FB923C`), 🔴 Terisi (`#FEF2F2` + border `#F87171`), dan khusus Overstay di Admin/Petugas memakai merah tegas (`#FEE2E2` + border `2px #DC2626` + badge merah `Overstay`). Guest & Member hanya melihat 3 warna (tanpa label `Overstay` orang lain).
 
 | No | Role / Platform | Nama Halaman di OpenPencil | Ukuran Layar | Layar `v2` yang Tersedia |
 | :---: | :--- | :--- | :---: | :--- |
@@ -133,3 +133,9 @@ Hasil pengecekan menyeluruh seluruh 21 layar `v2` di OpenPencil (27 November 202
 - [x] **`D2 v2` (Master Tarif):** Warna nominal kolom `Overstay / Jam` diubah dari merah `#DC2626` ke oranye gelap `#C2410C` agar tidak terbaca seperti error.
 - [x] **`D3 v2` (Shift Admin):** Tombol `Tutup Paksa` di seluruh baris petugas aktif diseragamkan menjadi outline merah (`#DC2626`).
 - [x] **Teks *wrap* patah tanggung:** `B1 v2` dirapikan menjadi `B1 · Zona A (Lobby)` & `Mobil · Rp 5.000/jam` (1 baris rapi) dan `C3 v2` `2 Jam · s.d. 15:00` terverifikasi rapi 1 baris.
+
+### D. Audit Kesesuaian Proposal UKK Final *(🟢 Selesai 27 Nov)*
+- [x] **Indikator 3 Warna Resmi Proposal (`A4`, `D1`, `B2`, `C3 v2`):** Seluruh slot `Terisi` dikembalikan dari abu-abu menjadi **Merah lembut** (`#FEF2F2` + border `#F87171`) sesuai `status_lampu: hijau | oranye | merah` di ERD & `UJI-03`; legenda `A4`/`D1` disederhanakan ke 3 warna (`Terisi (6 · 1 Overstay)`), dan label `Overstay` orang lain dihapus dari denah `C3 v2` Member.
+- [x] **Hak Akses Tabel 3.2 Owner & Admin (`D1–D4`, `E1–E2 v2`):** Tab `Log Aktivitas` dihapus dari Top Bar Owner `E1–E2 v2` (khusus Admin); tombol `Unduh CSV` dihapus dari `D4 v2` (read-only murni); `D1 v2` ditambah tombol `Kelola Area & Slot`; `D2 v2` ditambah sub-tab `Area, Zona & Slot (Maks. 12)` dan `Pengguna, Role & Kartu NFC`; `D3 v2` ditambah sub-tab `Riwayat & Pemeriksaan Selisih Kas`.
+- [x] **Logika Role 1 Petugas (`A0`, `A2b v2`):** Teks mall sebelum login di `A0 v2` diganti `Portal Staf · Admin, Petugas & Owner`; kolom `Nominal` dihapus dari tabel riwayat keluar `A2b v2` demi *Blind Cash Closing* (`UJI-14`); alur tombol `Pindai QR` + input pelat karcis hilang dirapikan (`UJI-19`).
+- [x] **Field & Alur Mobile Guest/Member (`B1`, `C0`, `C1`, `C2`, `C4 v2`):** `B1 v2` ditambah nomor tiket `TRX-20261125-042`; `C0 v2` label jadi `Email atau Username`; `C1 v2` hapus nomor HP fiktif diganti `@andipratama` (`master_user.username`) + tombol `Ubah` kendaraan; `C2 v2` & `C4 v2` disinkronkan ke status **Sedang Parkir** pasca-relokasi gerbang `A03 → A05` lengkap dengan `Sisa Tagihan Berjalan Rp 5.000` & tombol **`Bayar Sisa via QRIS`**.
