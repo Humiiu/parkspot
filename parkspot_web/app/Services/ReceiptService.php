@@ -2,174 +2,119 @@
 
 namespace App\Services;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use chillerlan\QRCode\Common\EccLevel;
+use chillerlan\QRCode\Output\QRMarkupSVG;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 
 class ReceiptService
 {
-    public const RECEIPT_WIDTH = 32; // Standar lebar karakter kertas kasir 58mm (Font A)
+    public const PAPER_WIDTH_PT = 164.41; // 58mm dalam satuan points (DomPDF)
+
+    public function __construct(protected FirebaseService $firebase) {}
 
     /**
-     * Format Karcis Masuk (Gate In Ticket) 58mm sesuai Tabel 7 Proposal UKK.
+     * Generate QR Code Base64 SVG data URI (tajam di browser & DomPDF tanpa perlu ekstensi GD/Imagick).
      */
-    public function formatEntryTicket(array $transaksi, ?string $namaArea = null): array
+    public function generateQrDataUri(string $data): string
     {
-        $idParkir = $transaksi['id_parkir'] ?? 'TRX-UNKNOWN';
-        $platNomor = strtoupper($transaksi['plat_nomor'] ?? '-');
-        $jenis = strtoupper($transaksi['jenis_kendaraan'] ?? 'MOBIL');
-        $slot = $transaksi['id_slot'] ?? '-';
-        $area = $namaArea ?? ($transaksi['nama_area'] ?? 'LANTAI 1');
-        
-        // Singkat nama area jika panjang (misal: "Lantai 1 - Zona A" -> "LANTAI 1")
-        $shortArea = strtoupper(explode(' - ', $area)[0]);
+        $options = new QROptions([
+            'outputInterface' => QRMarkupSVG::class,
+            'eccLevel' => EccLevel::M,
+            'scale' => 5,
+            'outputBase64' => true,
+            'svgAddXmlHeader' => true,
+        ]);
 
-        $waktuMasuk = isset($transaksi['waktu_masuk'])
-            ? Carbon::parse($transaksi['waktu_masuk'])
-            : Carbon::now();
+        return (new QRCode($options))->render($data);
+    }
 
-        $waktuStr = $waktuMasuk->format('d/m/Y | H:i') . ' WIB';
+    /**
+     * Bangun payload data terstruktur untuk pratinjau/cetak Karcis Masuk & Struk Keluar 58mm.
+     */
+    public function buildReceiptData(string $type, string $idLokasi, array $trx, ?string $namaPetugas = null): array
+    {
+        $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
+        $slot = !empty($trx['id_slot'])
+            ? ($this->firebase->get("master_slot_parkir/{$idLokasi}/{$trx['id_slot']}") ?? [])
+            : [];
+        $zona = !empty($slot['id_zona'])
+            ? ($this->firebase->get("master_zona_parkir/{$idLokasi}/{$slot['id_zona']}") ?? [])
+            : [];
+        $area = !empty($zona['id_area'])
+            ? ($this->firebase->get("master_area_parkir/{$idLokasi}/{$zona['id_area']}") ?? [])
+            : [];
 
-        // URL tujuan untuk Guest jika QR di-scan oleh kamera HP
-        $qrData = $idParkir;
-        $guestWebUrl = url("/guest/ticket/{$idParkir}");
+        $idParkir = $trx['id_parkir'] ?? 'TRX-UNKNOWN';
+        $guestToken = $trx['guest_token'] ?? '';
+        $guestUrl = url("/guest/{$idLokasi}/{$idParkir}") . ($guestToken ? "?t={$guestToken}" : '');
 
-        $lines = [];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('PARKSPOT - TIKET MASUK'), 'align' => 'center', 'bold' => true];
-        $lines[] = ['text' => $this->center($waktuStr), 'align' => 'center'];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->fitWidth("PLAT : {$platNomor} ({$jenis})"), 'align' => 'left'];
+        $waktuMasuk = !empty($trx['waktu_masuk'])
+            ? Carbon::parse($trx['waktu_masuk'], 'Asia/Jakarta')->format('d/m/Y H:i')
+            : Carbon::now('Asia/Jakarta')->format('d/m/Y H:i');
 
-        $slotLine = "SLOT : {$shortArea} -> [ {$slot} ]";
-        if (strlen($slotLine) > self::RECEIPT_WIDTH) {
-            $lines[] = ['text' => $this->fitWidth("AREA : {$shortArea}"), 'align' => 'left'];
-            $lines[] = ['text' => $this->fitWidth("SLOT : [ {$slot} ]"), 'align' => 'left', 'bold' => true];
-        } else {
-            $lines[] = ['text' => $slotLine, 'align' => 'left', 'bold' => true];
-        }
+        $waktuKeluar = !empty($trx['waktu_keluar'])
+            ? Carbon::parse($trx['waktu_keluar'], 'Asia/Jakarta')->format('d/m/Y H:i')
+            : '';
 
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('[ KODE QR UNIK ]'), 'align' => 'center', 'is_qr' => true, 'qr_data' => $guestWebUrl];
-        $lines[] = ['text' => $this->center('Scan QR untuk lihat denah,'), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('cek tagihan & bayar QRIS'), 'align' => 'center'];
-        $lines[] = ['text' => $this->center("#{$idParkir}"), 'align' => 'center', 'bold' => true];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('Simpan Karcis Ini'), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('Jangan Ditinggal di Kendaraan'), 'align' => 'center'];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
+        $reprintCount = (int)($trx['reprint_count'] ?? 0);
+        $isEntry = $type === 'entry';
 
-        $rawText = implode("\n", array_map(fn($l) => $l['text'], $lines));
+        $logoMonoSvgPath = public_path('images/logos/parkspot_logo_mono_58mm.svg');
+        $logoMonoBase64 = file_exists($logoMonoSvgPath)
+            ? 'data:image/svg+xml;base64,' . base64_encode((string)file_get_contents($logoMonoSvgPath))
+            : null;
 
         return [
-            'type' => 'entry_ticket',
-            'width' => self::RECEIPT_WIDTH,
+            'type' => $isEntry ? 'entry' : 'exit',
             'id_parkir' => $idParkir,
-            'plat_nomor' => $platNomor,
-            'id_slot' => $slot,
-            'qr_data' => $guestWebUrl,
-            'qr_code_plain' => $qrData,
-            'raw_text' => $rawText,
-            'lines' => $lines,
+            'id_lokasi' => $idLokasi,
+            'nama_lokasi' => strtoupper($lokasi['nama_lokasi'] ?? 'BINTARO JAYA XCHANGE MALL'),
+            'plat_formatted' => FirebaseService::formatPlate($trx['plat_nomor_clean'] ?? ''),
+            'jenis_kendaraan' => ucfirst($trx['jenis_kendaraan'] ?? 'mobil'),
+            'tipe_pengunjung' => !empty($trx['id_user']) ? 'Member' : 'Tamu',
+            'nama_area' => $area['nama_area'] ?? 'Lantai B1',
+            'nama_zona' => $zona['nama_zona'] ?? 'Zona A',
+            'id_slot' => $trx['id_slot'] ?? '-',
+            'waktu_masuk' => $waktuMasuk,
+            'waktu_keluar' => $waktuKeluar,
+            'durasi_jam' => (int)($trx['durasi_jam'] ?? 1),
+            'biaya_total' => (int)($trx['biaya_total'] ?? 0),
+            'denda_overstay' => (int)($trx['denda_overstay'] ?? 0),
+            'nominal_bayar_qris' => (int)($trx['nominal_bayar_qris'] ?? 0),
+            'sisa_tunai' => max(0, (int)($trx['biaya_total'] ?? 0) - (int)($trx['nominal_bayar_qris'] ?? 0)),
+            'metode_bayar' => strtoupper((string)($trx['metode_bayar'] ?? 'TUNAI')),
+            'status_bayar' => strtoupper((string)($trx['status_bayar'] ?? 'LUNAS')),
+            'reprint_count' => $reprintCount,
+            'is_reprint' => $reprintCount > 0,
+            'relocated_from' => $trx['relocated_from'] ?? '',
+            'petugas' => $namaPetugas ?? 'Petugas POS',
+            'guest_url' => $guestUrl,
+            'qr_data_uri' => $isEntry ? $this->generateQrDataUri($guestUrl) : null,
+            'logo_mono_base64' => $logoMonoBase64,
         ];
     }
 
     /**
-     * Format Struk Pembayaran Keluar (Gate Out Receipt) 58mm sesuai Tabel 7 Proposal UKK.
+     * Generate PDF 58mm tinggi dinamis (lebar 164.41 pt, tinggi dihitung otomatis agar tidak terpotong / boros kertas).
      */
-    public function formatExitReceipt(array $transaksi, string $petugasName = 'Petugas 1'): array
+    public function generatePdf58mm(array $receiptData)
     {
-        $idParkir = $transaksi['id_parkir'] ?? 'TRX-UNKNOWN';
-        $platNomor = strtoupper($transaksi['plat_nomor'] ?? '-');
-        $slot = $transaksi['id_slot'] ?? '-';
-        $durasi = $transaksi['durasi'] ?? 1;
-        $biaya = $transaksi['biaya'] ?? 0;
-        $metode = strtoupper($transaksi['metode_bayar'] ?? 'TUNAI');
-        $statusBayar = strtoupper($transaksi['status_bayar'] ?? 'LUNAS');
-
-        $waktuMasuk = isset($transaksi['waktu_masuk'])
-            ? Carbon::parse($transaksi['waktu_masuk'])->format('d/m/y H:i')
-            : '-';
-        $waktuKeluar = isset($transaksi['waktu_keluar'])
-            ? Carbon::parse($transaksi['waktu_keluar'])->format('d/m/y H:i')
-            : Carbon::now()->format('d/m/y H:i');
-
-        $lines = [];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('PARKSPOT - BUKTI BAYAR'), 'align' => 'center', 'bold' => true];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->twoColumns('No. Tiket', "#{$idParkir}"), 'align' => 'left'];
-        $lines[] = ['text' => $this->twoColumns('Plat / Slot', "{$platNomor} / {$slot}"), 'align' => 'left'];
-        $lines[] = ['text' => $this->twoColumns('Masuk', $waktuMasuk), 'align' => 'left'];
-        $lines[] = ['text' => $this->twoColumns('Keluar', $waktuKeluar), 'align' => 'left'];
-        $lines[] = ['text' => $this->twoColumns('Durasi', "{$durasi} Jam"), 'align' => 'left'];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->twoColumns('TOTAL BAYAR', 'Rp ' . number_format($biaya, 0, ',', '.')), 'align' => 'left', 'bold' => true];
-        $lines[] = ['text' => $this->twoColumns('Status', "{$statusBayar} ({$metode})"), 'align' => 'left'];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-        $lines[] = ['text' => $this->center($this->fitWidth("Petugas: {$petugasName} | Terima Kasih")), 'align' => 'center'];
-        $lines[] = ['text' => $this->center('Semoga Perjalanan Anda Aman'), 'align' => 'center'];
-        $lines[] = ['text' => $this->divider(), 'align' => 'center'];
-
-        $rawText = implode("\n", array_map(fn($l) => $l['text'], $lines));
-
-        return [
-            'type' => 'exit_receipt',
-            'width' => self::RECEIPT_WIDTH,
-            'id_parkir' => $idParkir,
-            'plat_nomor' => $platNomor,
-            'id_slot' => $slot,
-            'total_biaya' => $biaya,
-            'metode_bayar' => $metode,
-            'status_bayar' => $statusBayar,
-            'raw_text' => $rawText,
-            'lines' => $lines,
-        ];
-    }
-
-    /**
-     * Helper: teks rata tengah pada lebar 32 karakter.
-     */
-    public function center(string $text, int $width = self::RECEIPT_WIDTH): string
-    {
-        $len = strlen($text);
-        if ($len >= $width) {
-            return substr($text, 0, $width);
+        // Hitung tinggi kertas dinamis berdasarkan tipe struk & baris tambahan
+        $heightPt = $receiptData['type'] === 'entry' ? 340 : 285;
+        if (!empty($receiptData['is_reprint'])) {
+            $heightPt += 22;
+        }
+        if (!empty($receiptData['relocated_from'])) {
+            $heightPt += 24;
+        }
+        if (($receiptData['nominal_bayar_qris'] ?? 0) > 0 && ($receiptData['sisa_tunai'] ?? 0) > 0) {
+            $heightPt += 28;
         }
 
-        $leftPad = (int)floor(($width - $len) / 2);
-        return str_repeat(' ', $leftPad) . $text;
-    }
-
-    /**
-     * Helper: teks dua kolom (kiri & kanan) pas 32 karakter.
-     */
-    public function twoColumns(string $left, string $right, int $width = self::RECEIPT_WIDTH): string
-    {
-        $totalLen = strlen($left) + strlen($right);
-        if ($totalLen >= $width) {
-            // Potong sisi kiri jika terlalu panjang
-            $maxLeft = $width - strlen($right) - 1;
-            $left = substr($left, 0, max(1, $maxLeft));
-            $space = 1;
-        } else {
-            $space = $width - (strlen($left) + strlen($right));
-        }
-
-        return $left . str_repeat(' ', $space) . $right;
-    }
-
-    /**
-     * Helper: batasi panjang maksimal 32 karakter.
-     */
-    public function fitWidth(string $text, int $width = self::RECEIPT_WIDTH): string
-    {
-        return strlen($text) > $width ? substr($text, 0, $width) : $text;
-    }
-
-    /**
-     * Helper: garis pembatas putus-putus 32 karakter.
-     */
-    public function divider(int $width = self::RECEIPT_WIDTH): string
-    {
-        return str_repeat('-', $width);
+        return Pdf::loadView('receipts.thermal-58mm-pdf', ['r' => $receiptData])
+            ->setPaper([0, 0, self::PAPER_WIDTH_PT, $heightPt], 'portrait');
     }
 }

@@ -2,258 +2,200 @@
 
 namespace App\Services;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
 
 class ExportService
 {
-    protected FirebaseService $firebase;
-
-    public function __construct(FirebaseService $firebase)
-    {
-        $this->firebase = $firebase;
-    }
+    public function __construct(protected FirebaseService $firebase) {}
 
     /**
-     * Ambil dan filter data transaksi dari Firebase RTDB.
+     * Bangun data rekap pendapatan multi-mall (Tunai vs QRIS) + Audit Blind Cash Closing untuk Owner.
      */
-    public function getFilteredTransactions(array $filters = []): array
+    public function buildOwnerReport(?string $filterLokasi = 'ALL', ?string $filterTanggal = null): array
     {
-        $all = $this->firebase->get('tb_transaksi') ?? [];
-        $result = [];
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $users = $this->firebase->get('master_user') ?? [];
 
-        $startDate = !empty($filters['start_date']) ? Carbon::parse($filters['start_date'])->startOfDay() : null;
-        $endDate = !empty($filters['end_date']) ? Carbon::parse($filters['end_date'])->endOfDay() : null;
-        $status = $filters['status'] ?? null;
-        $jenisKendaraan = $filters['jenis_kendaraan'] ?? null;
-        $metodeBayar = $filters['metode_bayar'] ?? null;
-
-        foreach ($all as $key => $t) {
-            $t['id_transaksi'] = $t['id_parkir'] ?? $key;
-
-            $waktu = $t['waktu_masuk'] ?? null;
-            if ($waktu) {
-                $waktuCarbon = Carbon::parse($waktu);
-                if ($startDate && $waktuCarbon->lt($startDate)) {
-                    continue;
-                }
-                if ($endDate && $waktuCarbon->gt($endDate)) {
-                    continue;
-                }
-            } elseif ($startDate || $endDate) {
-                // Jika transaksi belum memiliki waktu masuk (misal booking belum tiba), lewati jika ada filter tanggal
-                continue;
-            }
-
-            if ($status && ($t['status'] ?? '') !== $status) {
-                continue;
-            }
-
-            if ($jenisKendaraan && strtolower($t['jenis_kendaraan'] ?? '') !== strtolower($jenisKendaraan)) {
-                continue;
-            }
-
-            if ($metodeBayar && strtolower($t['metode_bayar'] ?? '') !== strtolower($metodeBayar)) {
-                continue;
-            }
-
-            $result[] = $t;
-        }
-
-        // Urutkan dari waktu masuk terbaru
-        usort($result, function ($a, $b) {
-            return strcmp($b['waktu_masuk'] ?? '', $a['waktu_masuk'] ?? '');
-        });
-
-        return $result;
-    }
-
-    /**
-     * Hitung metrik finansial dan operasional dari data transaksi.
-     */
-    public function calculateMetrics(array $transactions): array
-    {
-        $totalTransaksi = count($transactions);
-        $totalSelesai = 0;
-        $totalAktif = 0;
-        $totalDibatalkan = 0;
+        $targetLocations = ($filterLokasi && $filterLokasi !== 'ALL' && isset($locations[$filterLokasi]))
+            ? [$filterLokasi => $locations[$filterLokasi]]
+            : $locations;
 
         $totalPendapatan = 0;
-        $pendapatanTunai = 0;
-        $pendapatanQris = 0;
+        $totalTunai = 0;
+        $totalQris = 0;
+        $totalTransaksi = 0;
+        $totalAnomali = 0;
 
-        $totalMobil = 0;
-        $totalMotor = 0;
-        $totalMenitParkir = 0;
+        $perMall = [];
+        $auditShifts = [];
+        $activeShifts = [];
 
-        foreach ($transactions as $t) {
-            $status = $t['status'] ?? '';
-            $biaya = (int)($t['biaya'] ?? 0);
-            $metode = strtolower($t['metode_bayar'] ?? '');
-            $jenis = strtolower($t['jenis_kendaraan'] ?? '');
+        foreach ($targetLocations as $locId => $loc) {
+            if (!is_array($loc)) continue;
 
-            if ($status === 'selesai') {
-                $totalSelesai++;
-                $totalPendapatan += $biaya;
+            $trxList = $this->firebase->get("trx_parkir/{$locId}") ?? [];
+            $shiftList = $this->firebase->get("trx_shift_petugas/{$locId}") ?? [];
 
-                if ($metode === 'tunai') {
-                    $pendapatanTunai += $biaya;
-                } elseif ($metode === 'qris') {
-                    $pendapatanQris += $biaya;
+            $mallTunai = 0;
+            $mallQris = 0;
+            $mallTrxCount = 0;
+            $mallAnomali = 0;
+
+            foreach ($trxList as $t) {
+                if (!is_array($t) || ($t['status_parkir'] ?? '') !== 'selesai') continue;
+                if ($filterTanggal) {
+                    $tglKeluar = substr((string)($t['waktu_keluar'] ?? ''), 0, 10);
+                    if ($tglKeluar !== $filterTanggal) continue;
+                }
+                $biaya = (int)($t['biaya_total'] ?? 0);
+                $qrisPart = min($biaya, (int)($t['nominal_bayar_qris'] ?? 0));
+                $tunaiPart = (($t['status_bayar'] ?? '') === 'lunas_qris') ? 0 : max(0, $biaya - $qrisPart);
+                if (($t['status_bayar'] ?? '') === 'lunas_qris') {
+                    $qrisPart = $biaya;
                 }
 
-                $menit = (int)($t['durasi_menit'] ?? 0) + ((int)($t['durasi_jam'] ?? 0) * 60);
-                $totalMenitParkir += $menit;
-            } elseif ($status === 'aktif') {
-                $totalAktif++;
-            } elseif (in_array($status, ['dibatalkan', 'dibatalkan_otomatis'])) {
-                $totalDibatalkan++;
+                $mallTunai += $tunaiPart;
+                $mallQris += $qrisPart;
+                $mallTrxCount++;
             }
 
-            if ($jenis === 'mobil') {
-                $totalMobil++;
-            } elseif ($jenis === 'motor') {
-                $totalMotor++;
+            foreach ($shiftList as $shfId => $shf) {
+                if (!is_array($shf)) continue;
+                $petugas = $users[$shf['id_petugas'] ?? ''] ?? [];
+                $namaPetugas = $petugas['nama_lengkap'] ?? ($shf['id_petugas'] ?? '-');
+                $selisih = $shf['selisih_kas'] ?? 0;
+                $isEmergency = ($shf['metode_absen_buka'] ?? '') === 'password_darurat'
+                    || ($shf['metode_absen_tutup'] ?? '') === 'password_darurat'
+                    || ($shf['metode_absen_tutup'] ?? '') === 'tutup_paksa';
+                $isFlagged = ($shf['status_shift'] ?? '') === 'flag_selisih' || ($selisih !== null && (int)$selisih !== 0) || $isEmergency;
+
+                $enriched = array_merge($shf, [
+                    'id_shift' => $shf['id_shift'] ?? $shfId,
+                    'nama_lokasi' => $loc['nama_lokasi'] ?? $locId,
+                    'nama_petugas' => $namaPetugas,
+                    'is_emergency' => $isEmergency,
+                    'is_flagged' => $isFlagged,
+                ]);
+
+                if (($shf['status_shift'] ?? '') === 'aktif') {
+                    $activeShifts[] = $enriched;
+                } else {
+                    // Tambahkan juga pendapatan historis shift jika trx tidak terfilter
+                    if ($mallTrxCount === 0 && !$filterTanggal) {
+                        $mallTunai += (int)($shf['total_tunai_sistem'] ?? 0);
+                        $mallQris += (int)($shf['total_qris_sistem'] ?? 0);
+                        $mallTrxCount += (int)($shf['total_transaksi_keluar'] ?? 0);
+                    }
+                    if ($isFlagged) {
+                        $mallAnomali++;
+                        $totalAnomali++;
+                    }
+                    $auditShifts[] = $enriched;
+                }
             }
+
+            $mallTotal = $mallTunai + $mallQris;
+            $totalTunai += $mallTunai;
+            $totalQris += $mallQris;
+            $totalPendapatan += $mallTotal;
+            $totalTransaksi += $mallTrxCount;
+
+            $perMall[] = [
+                'id_lokasi' => $locId,
+                'nama_lokasi' => $loc['nama_lokasi'] ?? $locId,
+                'transaksi' => $mallTrxCount,
+                'kas_tunai' => $mallTunai,
+                'non_tunai_qris' => $mallQris,
+                'total_pendapatan' => $mallTotal,
+                'anomali_count' => $mallAnomali,
+            ];
         }
 
-        $rataRataMenit = $totalSelesai > 0 ? round($totalMenitParkir / $totalSelesai) : 0;
-        $rataRataPendapatan = $totalSelesai > 0 ? round($totalPendapatan / $totalSelesai) : 0;
+        // Urutkan audit shift terbaru di atas
+        usort($auditShifts, fn($a, $b) => strcmp((string)($b['waktu_tutup'] ?? ''), (string)($a['waktu_tutup'] ?? '')));
 
         return [
-            'total_transaksi' => $totalTransaksi,
-            'total_selesai' => $totalSelesai,
-            'total_aktif' => $totalAktif,
-            'total_dibatalkan' => $totalDibatalkan,
-            'total_pendapatan' => $totalPendapatan,
-            'pendapatan_tunai' => $pendapatanTunai,
-            'pendapatan_qris' => $pendapatanQris,
-            'total_mobil' => $totalMobil,
-            'total_motor' => $totalMotor,
-            'rata_rata_durasi_menit' => $rataRataMenit,
-            'rata_rata_pendapatan' => $rataRataPendapatan,
-        ];
-    }
-
-    /**
-     * Generate format CSV untuk daftar transaksi detail (kompatibel Excel dengan UTF-8 BOM).
-     */
-    public function generateTransactionsCsv(array $transactions, array $metrics = []): string
-    {
-        $fp = fopen('php://temp', 'r+');
-
-        // Header Kolom Tabel
-        fputcsv($fp, [
-            'No',
-            'ID Transaksi',
-            'Kode Tiket',
-            'Plat Nomor',
-            'Jenis Kendaraan',
-            'Area Parkir',
-            'Slot',
-            'Waktu Masuk',
-            'Waktu Keluar',
-            'Durasi (Jam:Menit)',
-            'Tarif Total (Rp)',
-            'Metode Bayar',
-            'Status Bayar',
-            'Status Transaksi',
-        ]);
-
-        $no = 1;
-        foreach ($transactions as $t) {
-            $jam = (int)($t['durasi_jam'] ?? 0);
-            $menit = (int)($t['durasi_menit'] ?? 0);
-            $durasiStr = sprintf('%d Jam %02d Mnt', $jam, $menit);
-
-            fputcsv($fp, [
-                $no++,
-                $t['id_parkir'] ?? ($t['id_transaksi'] ?? '-'),
-                $t['kode_tiket'] ?? ($t['id_parkir'] ?? '-'),
-                strtoupper($t['plat_nomor'] ?? '-'),
-                strtoupper($t['jenis_kendaraan'] ?? '-'),
-                $t['nama_area'] ?? ('Area ' . ($t['id_area'] ?? '1')),
-                $t['id_slot'] ?? '-',
-                $t['waktu_masuk'] ?? '-',
-                $t['waktu_keluar'] ?? '-',
-                $durasiStr,
-                number_format((int)($t['biaya'] ?? 0), 0, ',', '.'),
-                strtoupper($t['metode_bayar'] ?? '-'),
-                strtoupper($t['status_bayar'] ?? 'BELUM'),
-                strtoupper($t['status'] ?? '-'),
-            ]);
-        }
-
-        // Jika metrik tersedia, tambahkan baris ringkasan di bawah
-        if (!empty($metrics)) {
-            fputcsv($fp, []); // Baris kosong
-            fputcsv($fp, ['=== RINGKASAN REKAPITULASI ===']);
-            fputcsv($fp, ['Total Transaksi', $metrics['total_transaksi']]);
-            fputcsv($fp, ['Transaksi Selesai', $metrics['total_selesai']]);
-            fputcsv($fp, ['Transaksi Aktif', $metrics['total_aktif']]);
-            fputcsv($fp, ['Booking Dibatalkan', $metrics['total_dibatalkan']]);
-            fputcsv($fp, ['Total Pendapatan (Rp)', number_format($metrics['total_pendapatan'], 0, ',', '.')]);
-            fputcsv($fp, ['Pendapatan Tunai (Rp)', number_format($metrics['pendapatan_tunai'], 0, ',', '.')]);
-            fputcsv($fp, ['Pendapatan Non-Tunai / QRIS (Rp)', number_format($metrics['pendapatan_qris'], 0, ',', '.')]);
-        }
-
-        rewind($fp);
-        $csvContent = stream_get_contents($fp);
-        fclose($fp);
-
-        // Tambahkan UTF-8 BOM (\xEF\xBB\xBF) agar Microsoft Excel langsung membaca aksen/format dengan benar
-        return "\xEF\xBB\xBF" . $csvContent;
-    }
-
-    /**
-     * Generate format CSV ringkasan eksekutif finansial khusus Owner.
-     */
-    public function generateFinancialSummaryCsv(array $metrics, array $filters = []): string
-    {
-        $fp = fopen('php://temp', 'r+');
-
-        fputcsv($fp, ['LAPORAN REKAPITULASI KINERJA FINANSIAL & OPERASIONAL']);
-        fputcsv($fp, ['Sistem ParkSpot - Pengelolaan Parkir Terpadu']);
-        fputcsv($fp, ['Tanggal Unduh', Carbon::now()->translatedFormat('d F Y, H:i') . ' WIB']);
-        fputcsv($fp, ['Periode Filter', ($filters['start_date'] ?? 'Awal') . ' s/d ' . ($filters['end_date'] ?? 'Sekarang')]);
-        fputcsv($fp, []);
-
-        fputcsv($fp, ['METRIK KEUANGAN', 'NILAI']);
-        fputcsv($fp, ['Total Pendapatan Parkir', 'Rp ' . number_format($metrics['total_pendapatan'], 0, ',', '.')]);
-        fputcsv($fp, ['Penerimaan Tunai (Cash)', 'Rp ' . number_format($metrics['pendapatan_tunai'], 0, ',', '.')]);
-        fputcsv($fp, ['Penerimaan Non-Tunai (QRIS)', 'Rp ' . number_format($metrics['pendapatan_qris'], 0, ',', '.')]);
-        fputcsv($fp, ['Rata-rata Pendapatan per Transaksi', 'Rp ' . number_format($metrics['rata_rata_pendapatan'], 0, ',', '.')]);
-        fputcsv($fp, []);
-
-        fputcsv($fp, ['METRIK OPERASIONAL & VOLUME KENDARAAN', 'JUMLAH']);
-        fputcsv($fp, ['Total Volume Transaksi', $metrics['total_transaksi']]);
-        fputcsv($fp, ['Transaksi Selesai (Lunas)', $metrics['total_selesai']]);
-        fputcsv($fp, ['Kendaraan Masih Parkir (Aktif)', $metrics['total_aktif']]);
-        fputcsv($fp, ['Booking Dibatalkan Otomatis', $metrics['total_dibatalkan']]);
-        fputcsv($fp, ['Volume Mobil', $metrics['total_mobil']]);
-        fputcsv($fp, ['Volume Motor', $metrics['total_motor']]);
-        fputcsv($fp, ['Rata-rata Durasi Parkir (Menit)', $metrics['rata_rata_durasi_menit'] . ' Menit']);
-
-        rewind($fp);
-        $csvContent = stream_get_contents($fp);
-        fclose($fp);
-
-        return "\xEF\xBB\xBF" . $csvContent;
-    }
-
-    /**
-     * Generate format JSON terstruktur untuk API / Mobile App.
-     */
-    public function generateReportJson(array $transactions, array $metrics, array $filters = []): array
-    {
-        return [
-            'success' => true,
-            'metadata' => [
-                'generated_at' => Carbon::now()->toIso8601String(),
-                'filters' => $filters,
+            'generated_at' => Carbon::now('Asia/Jakarta')->format('d M Y H:i') . ' WIB',
+            'filter_lokasi' => $filterLokasi ?: 'ALL',
+            'filter_tanggal' => $filterTanggal ?: '',
+            'kpi' => [
+                'total_pendapatan' => $totalPendapatan,
+                'total_tunai' => $totalTunai,
+                'total_qris' => $totalQris,
+                'total_transaksi' => $totalTransaksi,
+                'total_anomali' => $totalAnomali,
+                'persen_tunai' => $totalPendapatan > 0 ? (int)round(($totalTunai / $totalPendapatan) * 100) : 0,
+                'persen_qris' => $totalPendapatan > 0 ? (int)round(($totalQris / $totalPendapatan) * 100) : 0,
             ],
-            'summary' => $metrics,
-            'transactions' => $transactions,
+            'per_mall' => $perMall,
+            'audit_shifts' => $auditShifts,
+            'active_shifts' => $activeShifts,
+            'locations' => $locations,
         ];
+    }
+
+    /**
+     * Ekspor Laporan Rekap Owner ke format PDF (A4 Landscape).
+     */
+    public function exportOwnerPdf(array $report)
+    {
+        return Pdf::loadView('owner.report-pdf', ['report' => $report])
+            ->setPaper('a4', 'landscape');
+    }
+
+    /**
+     * Ekspor Laporan Rekap Owner ke format Excel asli (.xlsx) menggunakan OpenSpout.
+     */
+    public function exportOwnerExcelPath(array $report): string
+    {
+        $filename = 'ParkSpot_Rekap_Owner_' . Carbon::now('Asia/Jakarta')->format('Ymd_His') . '.xlsx';
+        $tempPath = storage_path('app/' . $filename);
+
+        $writer = new Writer();
+        $writer->openToFile($tempPath);
+
+        $writer->addRow(Row::fromValues(['LAPORAN REKAP PENDAPATAN MULTI-MALL & AUDIT SHIFT — PARKSPOT']));
+        $writer->addRow(Row::fromValues(['Dicetak pada:', $report['generated_at'], 'Filter Lokasi:', $report['filter_lokasi']]));
+        $writer->addRow(Row::fromValues([]));
+
+        // Bagian 1: Ringkasan Per Mall
+        $writer->addRow(Row::fromValues(['PENDAPATAN PER MALL (TUNAI VS QRIS)']));
+        $writer->addRow(Row::fromValues(['Kode Lokasi', 'Nama Lokasi Mall', 'Jumlah Transaksi', 'Kas Tunai (Setor Laci)', 'Non-Tunai QRIS (Bank)', 'Total Pendapatan', 'Anomali Shift']));
+
+        foreach ($report['per_mall'] as $m) {
+            $writer->addRow(Row::fromValues([
+                $m['id_lokasi'],
+                $m['nama_lokasi'],
+                $m['transaksi'],
+                $m['kas_tunai'],
+                $m['non_tunai_qris'],
+                $m['total_pendapatan'],
+                $m['anomali_count'] > 0 ? "{$m['anomali_count']} Temuan" : 'Klop',
+            ]));
+        }
+
+        $writer->addRow(Row::fromValues([]));
+        $writer->addRow(Row::fromValues(['AUDIT TUTUP SHIFT (BLIND CASH CLOSING)']));
+        $writer->addRow(Row::fromValues(['ID Shift', 'Petugas', 'Lokasi Mall', 'Metode Buka', 'Metode Tutup', 'Kas Tunai Sistem', 'Uang Fisik Setor', 'Selisih Kas', 'Berita Acara / Alasan']));
+
+        foreach ($report['audit_shifts'] as $s) {
+            $writer->addRow(Row::fromValues([
+                $s['id_shift'],
+                $s['nama_petugas'],
+                $s['nama_lokasi'],
+                $s['metode_absen_buka'] ?? '-',
+                $s['metode_absen_tutup'] ?? '-',
+                (int)($s['total_tunai_sistem'] ?? 0),
+                (int)($s['uang_fisik_setor'] ?? 0),
+                (int)($s['selisih_kas'] ?? 0),
+                trim(($s['alasan_absen_darurat'] ?? '') . ' ' . ($s['catatan_berita_acara'] ?? '')),
+            ]));
+        }
+
+        $writer->close();
+        return $tempPath;
     }
 }
-

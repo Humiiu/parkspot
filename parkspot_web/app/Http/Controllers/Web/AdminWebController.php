@@ -1,0 +1,455 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Services\FirebaseService;
+use App\Services\MasterDataService;
+use App\Services\ParkingService;
+use App\Services\ShiftService;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class AdminWebController extends Controller
+{
+    public function __construct(
+        protected FirebaseService $firebase,
+        protected ParkingService $parkingService,
+        protected MasterDataService $masterData,
+        protected ShiftService $shiftService
+    ) {}
+
+    protected function currentUser(): array
+    {
+        return session('parkspot_user', []);
+    }
+
+    // ===================== D1. DASHBOARD MONITORING DENAH (2x6 — 3 WARNA) =====================
+    public function showDenah(Request $request): View
+    {
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+        $this->parkingService->syncLocationState($activeLocId);
+
+        $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
+        $zones = $this->firebase->get("master_zona_parkir/{$activeLocId}") ?? [];
+        $slots = $this->firebase->get("master_slot_parkir/{$activeLocId}") ?? [];
+        $trxAll = $this->firebase->get("trx_parkir/{$activeLocId}") ?? [];
+
+        $activeZonaId = $request->query('zona') ?: array_key_first($zones);
+
+        // Index transaksi aktif per slot
+        $trxBySlot = [];
+        foreach ($trxAll as $t) {
+            if (is_array($t) && in_array($t['status_parkir'] ?? '', ['parkir', 'booked'], true)) {
+                $trxBySlot[$t['id_slot'] ?? ''] = $t;
+            }
+        }
+
+        // KPI keseluruhan mall aktif
+        $kpi = ['total' => 0, 'hijau' => 0, 'oranye' => 0, 'merah' => 0, 'overstay' => 0];
+        $zoneCounts = ['hijau' => 0, 'oranye' => 0, 'merah' => 0, 'overstay' => 0];
+        $zoneSlots = [];
+
+        foreach ($slots as $sid => $s) {
+            if (!is_array($s) || empty($s['status_aktif'])) continue;
+            $status = $s['status_lampu'] ?? 'hijau';
+            $trx = $trxBySlot[$sid] ?? null;
+            $isOverstay = false;
+            $overstayMinutes = 0;
+
+            if ($status === 'merah' && $trx && !empty($trx['waktu_booking_selesai'])) {
+                try {
+                    $end = Carbon::parse($trx['waktu_booking_selesai'], 'Asia/Jakarta');
+                    if (Carbon::now('Asia/Jakarta')->greaterThan($end)) {
+                        $isOverstay = true;
+                        $overstayMinutes = (int)$end->diffInMinutes(Carbon::now('Asia/Jakarta'));
+                    }
+                } catch (\Throwable) {
+                }
+            }
+
+            $kpi['total']++;
+            if ($status === 'hijau') $kpi['hijau']++;
+            elseif ($status === 'oranye') $kpi['oranye']++;
+            elseif ($status === 'merah') {
+                if ($isOverstay) $kpi['overstay']++;
+                else $kpi['merah']++;
+            }
+
+            if (($s['id_zona'] ?? '') === $activeZonaId) {
+                if (isset($zoneCounts[$status])) $zoneCounts[$status]++;
+                if ($isOverstay) $zoneCounts['overstay']++;
+
+                $zoneSlots[] = array_merge($s, [
+                    'id_slot' => $sid,
+                    'plat_formatted' => !empty($s['plat_nomor_terisi']) ? FirebaseService::formatPlate($s['plat_nomor_terisi']) : '',
+                    'is_overstay' => $isOverstay,
+                    'overstay_minutes' => $overstayMinutes,
+                    'relocated_from' => $trx['relocated_from'] ?? '',
+                    'waktu_masuk_short' => ($trx && !empty($trx['waktu_masuk']))
+                        ? Carbon::parse($trx['waktu_masuk'], 'Asia/Jakarta')->format('H:i')
+                        : '',
+                    'waktu_booking_short' => ($trx && !empty($trx['waktu_booking_mulai']))
+                        ? Carbon::parse($trx['waktu_booking_mulai'], 'Asia/Jakarta')->format('H:i')
+                        : '',
+                    'tipe_pengunjung' => ($trx && !empty($trx['id_user'])) ? 'Member' : 'Tamu',
+                ]);
+            }
+        }
+        usort($zoneSlots, fn($a, $b) => ($a['posisi_grid'] ?? 99) <=> ($b['posisi_grid'] ?? 99));
+
+        return view('admin.denah', [
+            'user' => $this->currentUser(),
+            'locations' => $locations,
+            'activeLocId' => $activeLocId,
+            'areas' => $areas,
+            'zones' => $zones,
+            'activeZonaId' => $activeZonaId,
+            'kpi' => $kpi,
+            'zoneCounts' => $zoneCounts,
+            'topRow' => array_slice($zoneSlots, 0, 6),
+            'bottomRow' => array_slice($zoneSlots, 6, 6),
+        ]);
+    }
+
+    // ===================== D2. MASTER DATA (3 SUB-TAB: LOKASI/TARIF/RESET, AREA/ZONA/SLOT, USER/NFC) =====================
+    public function showMaster(Request $request): View
+    {
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+        $tab = $request->query('tab', 'lokasi-tarif');
+
+        $tariffs = $this->firebase->get("master_tarif/{$activeLocId}") ?? [];
+        $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
+        $zones = $this->firebase->get("master_zona_parkir/{$activeLocId}") ?? [];
+        $slots = $this->firebase->get("master_slot_parkir/{$activeLocId}") ?? [];
+        $users = $this->firebase->get('master_user') ?? [];
+
+        // Hitung kapasitas zona/slot per mall
+        $locationStats = [];
+        foreach (array_keys($locations) as $locKey) {
+            $zList = $this->firebase->get("master_zona_parkir/{$locKey}") ?? [];
+            $sList = $this->firebase->get("master_slot_parkir/{$locKey}") ?? [];
+            $locationStats[$locKey] = [
+                'zona' => is_array($zList) ? count($zList) : 0,
+                'slot' => is_array($sList) ? count($sList) : 0,
+            ];
+        }
+
+        // Cari kepemilikan pelat untuk fitur Reset Pelat Anti-Troll (UJI-13)
+        $searchPlate = trim((string)$request->query('cari_plat', ''));
+        $foundPlate = null;
+        if ($searchPlate !== '') {
+            $clean = FirebaseService::normalizePlate($searchPlate);
+            $veh = $this->firebase->get("master_kendaraan/{$clean}");
+            if (is_array($veh)) {
+                $relAll = $this->firebase->get('master_user_kendaraan') ?? [];
+                $linked = [];
+                foreach ($relAll as $r) {
+                    if (is_array($r) && ($r['plat_nomor_clean'] ?? '') === $clean && !empty($r['status_aktif'])) {
+                        $uInfo = $users[$r['id_user'] ?? ''] ?? [];
+                        $linked[] = [
+                            'nama' => $uInfo['nama_lengkap'] ?? ($r['id_user'] ?? '-'),
+                            'peran' => $r['peran_akses'] ?? 'family',
+                        ];
+                    }
+                }
+                $ownerInfo = !empty($veh['id_owner_utama']) ? ($users[$veh['id_owner_utama']] ?? []) : [];
+                $foundPlate = array_merge($veh, [
+                    'plat_formatted' => FirebaseService::formatPlate($clean),
+                    'owner_nama' => $ownerInfo['nama_lengkap'] ?? ($veh['id_owner_utama'] ?: 'Belum diklaim (Tamu)'),
+                    'linked_count' => count($linked),
+                    'linked_users' => $linked,
+                ]);
+            }
+        }
+
+        return view('admin.master', [
+            'user' => $this->currentUser(),
+            'locations' => $locations,
+            'locationStats' => $locationStats,
+            'activeLocId' => $activeLocId,
+            'tab' => $tab,
+            'tariffs' => $tariffs,
+            'areas' => $areas,
+            'zones' => $zones,
+            'slots' => $slots,
+            'users' => $users,
+            'searchPlate' => $searchPlate,
+            'foundPlate' => $foundPlate,
+        ]);
+    }
+
+    public function saveLokasi(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'nullable|string|max:24',
+            'nama_lokasi' => 'required|string|max:120',
+            'alamat' => 'required|string|max:250',
+            'buffer_booking_menit' => 'required|integer|min:10|max:120',
+        ]);
+        $this->masterData->saveLokasi($validated, $this->currentUser());
+        return back()->with('success', 'Data lokasi mal berhasil disimpan.');
+    }
+
+    public function toggleLokasi(Request $request, string $idLokasi): RedirectResponse
+    {
+        $status = $request->boolean('status_aktif');
+        $this->masterData->toggleLokasiStatus($idLokasi, $status, $this->currentUser());
+        return back()->with('success', 'Status lokasi mal diperbarui (Soft Delete).');
+    }
+
+    public function saveTarif(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'id_tarif' => 'nullable|string',
+            'jenis_kendaraan' => 'required|in:mobil,motor',
+            'tarif_per_jam' => 'required|integer|min:0',
+            'tarif_booking_awal' => 'required|integer|min:0',
+            'tarif_overstay_per_jam' => 'required|integer|min:0',
+            'status_aktif' => 'nullable|boolean',
+        ]);
+        $res = $this->masterData->saveTarif($validated['id_lokasi'], $validated, $this->currentUser());
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return back()->with('success', 'Tarif parkir berhasil diperbarui.');
+    }
+
+    public function resetPlate(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'plat_nomor' => 'required|string|max:24',
+            'id_lokasi' => 'nullable|string',
+        ]);
+        $res = $this->masterData->resetPlateOwnership($validated['plat_nomor'], $this->currentUser(), $validated['id_lokasi'] ?? 'GLOBAL');
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'] ?? 'LOC_BXC', 'tab' => 'lokasi-tarif'])
+            ->with('success', $res['message']);
+    }
+
+    public function createArea(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'nama_area' => 'required|string|max:80',
+        ]);
+        $this->masterData->createArea($validated['id_lokasi'], $validated['nama_area'], $this->currentUser());
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
+            ->with('success', 'Area/lantai baru berhasil ditambahkan.');
+    }
+
+    public function createZona(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'id_area' => 'required|string',
+            'nama_zona' => 'required|string|max:100',
+            'prioritas_jarak_lobby' => 'required|integer|min:1|max:20',
+            'prefix_kode' => 'required|string|max:3',
+            'jumlah_slot' => 'required|integer|min:1|max:12',
+        ]);
+        $res = $this->masterData->createZonaWithSlots(
+            $validated['id_lokasi'],
+            $validated['id_area'],
+            $validated['nama_zona'],
+            (int)$validated['prioritas_jarak_lobby'],
+            $validated['prefix_kode'],
+            (int)$validated['jumlah_slot'],
+            $this->currentUser()
+        );
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
+            ->with('success', 'Zona & slot parkir (Grid 2×6) berhasil ditambahkan.');
+    }
+
+    public function saveUser(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_user' => 'nullable|string',
+            'nama_lengkap' => 'required|string|max:120',
+            'email' => 'required|email|max:120',
+            'username' => 'required|string|max:50',
+            'password' => 'nullable|string|min:6',
+            'role' => 'required|in:admin,petugas,owner,member',
+            'assigned_id_lokasi' => 'nullable|string',
+            'kartu_uid_nfc' => 'nullable|string|max:60',
+            'status_aktif' => 'nullable|boolean',
+        ]);
+        $validated['status_aktif'] = $request->has('status_aktif') ? $request->boolean('status_aktif') : true;
+
+        $res = $this->masterData->saveUser($validated, $this->currentUser());
+        if (!$res['success']) {
+            return back()->withInput()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['tab' => 'user-nfc'])
+            ->with('success', 'Data pengguna berhasil disimpan.');
+    }
+
+    // ===================== D3. JADWAL SHIFT, TUTUP PAKSA & AUDIT SELISIH KAS =====================
+    public function showShift(Request $request): View
+    {
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+        $tab = $request->query('tab', 'berjalan');
+
+        $users = $this->firebase->get('master_user') ?? [];
+        $schedules = $this->firebase->get("master_jadwal_shift/{$activeLocId}") ?? [];
+        $shifts = $this->firebase->get("trx_shift_petugas/{$activeLocId}") ?? [];
+
+        $petugasList = array_filter($users, fn($u) => is_array($u) && ($u['role'] ?? '') === 'petugas' && ($u['assigned_id_lokasi'] ?? '') === $activeLocId && !empty($u['status_aktif']));
+
+        $activeShifts = [];
+        $historyShifts = [];
+        foreach ($shifts as $sid => $s) {
+            if (!is_array($s)) continue;
+            $u = $users[$s['id_petugas'] ?? ''] ?? [];
+            $item = array_merge($s, [
+                'id_shift' => $s['id_shift'] ?? $sid,
+                'nama_petugas' => $u['nama_lengkap'] ?? ($s['id_petugas'] ?? '-'),
+                'jam_buka_short' => !empty($s['waktu_buka']) ? Carbon::parse($s['waktu_buka'], 'Asia/Jakarta')->format('H:i') : '-',
+                'is_emergency' => ($s['metode_absen_buka'] ?? '') === 'password_darurat',
+                'is_flagged' => ($s['status_shift'] ?? '') === 'flag_selisih'
+                    || (($s['selisih_kas'] ?? 0) !== null && (int)($s['selisih_kas'] ?? 0) !== 0)
+                    || ($s['metode_absen_buka'] ?? '') === 'password_darurat'
+                    || ($s['metode_absen_tutup'] ?? '') === 'tutup_paksa',
+            ]);
+            if (($s['status_shift'] ?? '') === 'aktif') {
+                $activeShifts[] = $item;
+            } else {
+                $historyShifts[] = $item;
+            }
+        }
+        usort($historyShifts, fn($a, $b) => strcmp((string)($b['waktu_tutup'] ?? ''), (string)($a['waktu_tutup'] ?? '')));
+
+        return view('admin.shift', [
+            'user' => $this->currentUser(),
+            'locations' => $locations,
+            'activeLocId' => $activeLocId,
+            'tab' => $tab,
+            'petugasList' => $petugasList,
+            'users' => $users,
+            'schedules' => $schedules,
+            'activeShifts' => $activeShifts,
+            'historyShifts' => $historyShifts,
+            'today' => Carbon::now('Asia/Jakarta')->toDateString(),
+        ]);
+    }
+
+    public function saveJadwal(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'id_petugas' => 'required|string',
+            'nama_shift' => 'required|in:Shift 1 Pagi,Shift 2 Siang',
+            'jam_mulai' => 'required|string',
+            'jam_selesai' => 'required|string',
+            'tanggal_tugas' => 'required|date',
+        ]);
+        $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
+        return redirect()->route('admin.shift', ['lokasi' => $validated['id_lokasi']])
+            ->with('success', 'Jadwal shift petugas berhasil ditambahkan.');
+    }
+
+    public function forceCloseShift(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'id_shift' => 'required|string',
+            'alasan' => 'required|string|min:5|max:250',
+            'uang_fisik_setor' => 'nullable|numeric|min:0',
+        ]);
+        $res = $this->shiftService->forceCloseShift(
+            $validated['id_lokasi'],
+            $validated['id_shift'],
+            $this->currentUser(),
+            $validated['alasan'],
+            $request->filled('uang_fisik_setor') ? (int)$validated['uang_fisik_setor'] : null
+        );
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.shift', ['lokasi' => $validated['id_lokasi']])
+            ->with('success', $res['message']);
+    }
+
+    // ===================== D4. LOG AKTIVITAS (READ-ONLY MURNI TANPA CSV) =====================
+    public function showLogs(Request $request): View
+    {
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $users = $this->firebase->get('master_user') ?? [];
+
+        $filterLokasi = $request->query('lokasi', 'ALL');
+        $filterKategori = $request->query('kategori', 'ALL');
+        $onlyAnomaly = $request->boolean('anomali');
+        $search = strtolower(trim((string)$request->query('q', '')));
+
+        $allLogs = [];
+        $anomalyAksi = ['DISCREPANCY_ALERT', 'FORCE_CLOSE_SHIFT', 'OPEN_SHIFT_EMERGENCY'];
+
+        $targetLocs = $filterLokasi !== 'ALL'
+            ? [$filterLokasi]
+            : array_merge(array_keys($locations), ['GLOBAL']);
+
+        foreach ($targetLocs as $locKey) {
+            $locLogs = $this->firebase->get("log_aktivitas/{$locKey}") ?? [];
+            foreach ($locLogs as $logId => $log) {
+                if (!is_array($log)) continue;
+                $aksi = strtoupper($log['jenis_aksi'] ?? 'INFO');
+                $isAnomaly = in_array($aksi, $anomalyAksi, true);
+
+                if ($onlyAnomaly && !$isAnomaly) continue;
+                if ($filterKategori !== 'ALL' && $aksi !== $filterKategori) continue;
+
+                $payload = json_decode((string)($log['detail_payload'] ?? '{}'), true) ?: [];
+                $pesan = $payload['pesan'] ?? ($log['detail_payload'] ?? '-');
+                $uInfo = $users[$log['id_user'] ?? ''] ?? [];
+                $aktorNama = ($log['id_user'] ?? '') === 'SYSTEM'
+                    ? 'Sistem ParkSpot'
+                    : ($uInfo['nama_lengkap'] ?? ($log['id_user'] ?? 'Guest'));
+                $aktorRole = $uInfo['role'] ?? (($log['id_user'] ?? '') === 'SYSTEM' ? 'sistem' : '');
+
+                if ($search !== '') {
+                    $haystack = strtolower("{$aktorNama} {$aksi} {$pesan} {$locKey}");
+                    if (!str_contains($haystack, $search)) continue;
+                }
+
+                $allLogs[] = [
+                    'id_log' => $log['id_log'] ?? $logId,
+                    'created_at' => $log['created_at'] ?? '',
+                    'waktu_short' => !empty($log['created_at'])
+                        ? Carbon::parse($log['created_at'], 'Asia/Jakarta')->format('d/m H:i:s')
+                        : '-',
+                    'aktor_nama' => $aktorNama,
+                    'aktor_role' => $aktorRole,
+                    'nama_lokasi' => $locations[$locKey]['nama_lokasi'] ?? ($locKey === 'GLOBAL' ? 'Sistem Global' : $locKey),
+                    'jenis_aksi' => $aksi,
+                    'pesan' => $pesan,
+                    'is_anomaly' => $isAnomaly,
+                ];
+            }
+        }
+
+        usort($allLogs, fn($a, $b) => strcmp($b['created_at'], $a['created_at']));
+        $anomalyCount = count(array_filter($allLogs, fn($l) => $l['is_anomaly']));
+
+        return view('admin.logs', [
+            'user' => $this->currentUser(),
+            'locations' => $locations,
+            'logs' => array_slice($allLogs, 0, 80),
+            'anomalyCount' => $anomalyCount,
+            'filterLokasi' => $filterLokasi,
+            'filterKategori' => $filterKategori,
+            'onlyAnomaly' => $onlyAnomaly,
+            'search' => $search,
+        ]);
+    }
+}

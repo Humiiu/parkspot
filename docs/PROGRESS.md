@@ -13,14 +13,14 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 
 | No | Poin Revisi Penguji | Status Diskusi / Konsep | Status Proposal | Status Kode Web (Laravel) | Status Kode Mobile (Flutter) |
 | :---: | :--- | :---: | :---: | :---: | :---: |
-| **1** | Format Cetak Struk PDF 58mm & Direct Print | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **2** | Pematangan Fitur Cetak Struk (Backend & Frontend) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **3** | Antisipasi Bentrok Booking Slot (Buffer Time 30 Menit) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **4** | Layout Parkir Statis Konsisten (Maksimal 12 Slot / Zona) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **5** | Registrasi Member, Composite Key & Anti-Troll | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **6** | Rekap Shift Petugas, Master Jadwal, Absensi Kartu & Audit Kas | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **7** | Final Logical ERD (12 Entitas) & Sinkronisasi Diagram | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
-| **8** | Arsitektur Multi-Lokasi / Multi-Mall | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🔴 Pending | 🔴 Pending |
+| **1** | Format Cetak Struk PDF 58mm & Direct Print | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **2** | Pematangan Fitur Cetak Struk (Backend & Frontend) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **3** | Antisipasi Bentrok Booking Slot (Buffer Time 30 Menit) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **4** | Layout Parkir Statis Konsisten (Maksimal 12 Slot / Zona) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **5** | Registrasi Member, Composite Key & Anti-Troll | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **6** | Rekap Shift Petugas, Master Jadwal, Absensi Kartu & Audit Kas | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **7** | Final Logical ERD (12 Entitas) & Sinkronisasi Diagram | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **8** | Arsitektur Multi-Lokasi / Multi-Mall | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
 
 ---
 
@@ -149,11 +149,12 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
    - [x] Desain lengkap **Role 3 — Mobile Member (Flutter)** (4 layar: C1, C2, C3, C4) di OpenPencil.
    - [x] Desain lengkap **Role 4 — Web Admin** (4 layar: D1, D2, D3, D4) di OpenPencil.
    - [x] Desain lengkap **Role 5 — Web Owner** (2 layar: E1, E2) di OpenPencil.
-2. **Tahap 2: Refactor Database & Backend Web Laravel (`parkspot_web`)**
-   - Refactor model/service ke 12 entitas standar.
-   - Implementasi generator PDF 58mm dinamis (`barryvdh/laravel-dompdf`) & cetak iframe kasir.
-   - Implementasi Master Jadwal Shift, Tutup Paksa Shift, Absensi Kasir (NFC HP / Password Darurat Opsi B), & Blind Cash Closing.
-   - Implementasi partisi data per mall di `database.rules.json` (`.indexOn`).
+2. **Tahap 2: Refactor Database & Backend + Frontend Web Laravel (`parkspot_web`)** 🟢 **(SELESAI 100% & TERVERIFIKASI)**
+   - [x] Refactor model/service & Firebase Seeder ke 12 entitas standar (`master_*`, `trx_*`, `idx_*`, `log_aktivitas`) + partisi per mall & `.indexOn` di `database.rules.json`.
+   - [x] Implementasi generator PDF 58mm dinamis (`barryvdh/laravel-dompdf` + SVG QR `chillerlan/php-qrcode` v6 + Logo Mono SVG tanpa butuh ekstensi GD) & cetak langsung iframe kasir (`[CETAK ULANG]` + Snapshot Lock).
+   - [x] Implementasi Master Jadwal Shift, Tutup Paksa Shift, Absensi Kasir Opsi B (NFC HP / Password Darurat + 3 pengaman), & Blind Cash Closing.
+   - [x] Implementasi UI Web lengkap 4 peran sesuai OpenPencil `v2` & Proposal UKK (Role 1 Petugas POS `A0–A4`, Role 2 Guest Mobile `B1–B3b` + Anti-IDOR, Role 4 Admin `D1–D4`, Role 5 Owner `E1–E2` + Ekspor PDF A4 & Excel `.xlsx` OpenSpout) + REST API v1 untuk Mobile Flutter.
+   - [x] Verifikasi otomatis Vite build, PHP lint 28 file (0 error), Blade compile, dan PHPUnit `ParkSpotWebSmokeTest` terhadap live Firebase RTDB.
 3. **Tahap 3: Penyesuaian Aplikasi Mobile Flutter (`parkspot_mobile`)**
    - Tambah layar pemilih Mall (Multi-Mall Switcher).
    - Tampilan denah 12 slot per zona berbasis grid 2x6.

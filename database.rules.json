@@ -1,7 +1,55 @@
 {
   "rules": {
     ".read": true,
-    ".write": true
+    ".write": true,
+    "master_user": {
+      ".indexOn": ["email", "username", "role", "assigned_id_lokasi", "kartu_uid_nfc"]
+    },
+    "master_area_parkir": {
+      "$id_lokasi": {
+        ".indexOn": ["status_aktif"]
+      }
+    },
+    "master_zona_parkir": {
+      "$id_lokasi": {
+        ".indexOn": ["id_area", "prioritas_jarak_lobby", "status_aktif"]
+      }
+    },
+    "master_slot_parkir": {
+      "$id_lokasi": {
+        ".indexOn": ["id_zona", "status_lampu", "posisi_grid", "urutan_jarak", "plat_nomor_terisi"]
+      }
+    },
+    "master_tarif": {
+      "$id_lokasi": {
+        ".indexOn": ["jenis_kendaraan", "status_aktif"]
+      }
+    },
+    "master_kendaraan": {
+      ".indexOn": ["id_owner_utama", "kode_keluarga"]
+    },
+    "master_user_kendaraan": {
+      ".indexOn": ["id_user", "plat_nomor_clean", "status_aktif"]
+    },
+    "master_jadwal_shift": {
+      "$id_lokasi": {
+        ".indexOn": ["id_petugas", "tanggal_tugas", "status_aktif"]
+      }
+    },
+    "trx_shift_petugas": {
+      "$id_lokasi": {
+        ".indexOn": ["id_petugas", "status_shift", "waktu_buka"]
+      }
+    },
+    "trx_parkir": {
+      "$id_lokasi": {
+        ".indexOn": ["plat_nomor_clean", "id_slot", "status_parkir", "status_bayar", "id_shift_keluar", "waktu_masuk"]
+      }
+    },
+    "log_aktivitas": {
+      "$id_lokasi": {
+        ".indexOn": ["created_at", "jenis_aksi", "id_user"]
+      }
+    }
   }
 }
-

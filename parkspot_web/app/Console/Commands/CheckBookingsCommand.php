@@ -2,61 +2,29 @@
 
 namespace App\Console\Commands;
 
+use App\Services\FirebaseService;
 use App\Services\ParkingService;
 use Illuminate\Console\Command;
 
 class CheckBookingsCommand extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
-    protected $signature = 'parkspot:check-bookings {--tolerance=15 : Batas toleransi kedatangan dalam menit}';
+    protected $signature = 'parkspot:check-bookings {--lokasi=ALL : Kode lokasi mall atau ALL}';
+    protected $description = 'Sinkronisasi status booking H-30m (oranye) & pembatalan otomatis booking telat >15 menit (On-Demand Lazy Sync)';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Periksa dan batalkan otomatis booking yang melewati batas toleransi waktu (kembalikan lampu jadi hijau)';
-
-    /**
-     * Execute the console command.
-     */
-    public function handle(ParkingService $parking): int
+    public function handle(FirebaseService $firebase, ParkingService $parking): int
     {
-        $tolerance = (int)$this->option('tolerance');
-        $this->info("Memeriksa status reservasi booking parkir (toleransi: {$tolerance} menit)...");
+        $target = (string)$this->option('lokasi');
+        $locations = $firebase->get('master_lokasi') ?? [];
 
-        $result = $parking->checkAndCancelExpiredBookings($tolerance);
+        $locIds = ($target !== 'ALL' && isset($locations[$target]))
+            ? [$target]
+            : array_keys($locations);
 
-        $total = $result['total_cancelled'] ?? 0;
-
-        if ($total > 0) {
-            $this->warn("Ditemukan {$total} booking yang melewati batas toleransi:");
-
-            $rows = [];
-            foreach ($result['cancelled_items'] as $item) {
-                $rows[] = [
-                    $item['id_parkir'],
-                    $item['plat_nomor'],
-                    $item['kode_slot'],
-                    $item['jam_booking'],
-                    $item['deadline'],
-                    'Hijau (Batal Otomatis)',
-                ];
-            }
-
-            $this->table(
-                ['ID Tiket', 'Plat Nomor', 'Slot', 'Jam Booking', 'Batas Toleransi', 'Status Lampu'],
-                $rows
-            );
-        } else {
-            $this->info("✓ Tidak ada booking yang melewati batas waktu. Semua slot booking masih dalam batas toleransi.");
+        foreach ($locIds as $locId) {
+            $res = $parking->syncLocationState($locId);
+            $this->info("[{$locId}] Oranye aktif: {$res['activated_orange']} | Batal telat >15m: {$res['cancelled_late']}");
         }
 
         return Command::SUCCESS;
     }
 }
-

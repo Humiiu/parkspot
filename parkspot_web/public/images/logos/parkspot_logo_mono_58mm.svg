@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200">
+  <defs>
+    <clipPath id="mPinClip">
+      <path d="M122 22 C60 22 14 68 14 128 C14 185 78 244 122 284 C166 244 230 185 230 128 C230 68 184 22 122 22 Z"/>
+    </clipPath>
+    <mask id="mCutoutMask">
+      <rect x="0" y="0" width="260" height="290" fill="white"/>
+      <path fill="black" fill-rule="evenodd" d="
+        M72 74
+        L130 74
+        C166 74 188 95 188 125
+        C188 156 166 177 130 177
+        L103 177
+        L103 286
+        L72 286
+        Z
+        M103 102
+        L103 149
+        L128 149
+        C145 149 156 139 156 125
+        C156 111 145 102 128 102
+        Z
+      "/>
+      <circle cx="206" cy="64" r="38" fill="black"/>
+    </mask>
+  </defs>
+
+  <!-- Pure Black Pin Mark for 58mm Thermal Printer -->
+  <g transform="translate(18, 12) scale(0.60)">
+    <g clip-path="url(#mPinClip)" mask="url(#mCutoutMask)">
+      <rect x="0" y="0" width="260" height="290" fill="#000000"/>
+    </g>
+    <circle cx="206" cy="64" r="27" fill="#000000"/>
+  </g>
+
+  <!-- Pure Black Wordmark -->
+  <text x="192" y="138" font-family="'Plus Jakarta Sans', 'Montserrat', 'Segoe UI', Arial, sans-serif" font-size="108" font-weight="800" letter-spacing="-2.5" fill="#000000">
+    ParkSpot
+  </text>
+</svg>
