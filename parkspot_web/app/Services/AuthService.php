@@ -40,24 +40,24 @@ class AuthService
         }
 
         if (!$foundUser) {
-            return ['success' => false, 'status' => 401, 'message' => 'Username atau password salah.'];
+            return ['success' => false, 'status' => 401, 'message' => 'Invalid username or password.'];
         }
 
         // UJI-10: Akun nonaktif ditolak
         if (empty($foundUser['status_aktif'])) {
-            return ['success' => false, 'status' => 403, 'message' => 'Akun tidak aktif. Hubungi Administrator.'];
+            return ['success' => false, 'status' => 403, 'message' => 'Account is inactive. Please contact an administrator.'];
         }
 
         $storedHash = $foundUser['password_hash'] ?? '';
         $valid = ($storedHash !== '' && Hash::check($password, $storedHash)) || ($password === $storedHash);
 
         if (!$valid) {
-            return ['success' => false, 'status' => 401, 'message' => 'Username atau password salah.'];
+            return ['success' => false, 'status' => 401, 'message' => 'Invalid username or password.'];
         }
 
         $lokasiLog = !empty($foundUser['assigned_id_lokasi']) ? $foundUser['assigned_id_lokasi'] : 'GLOBAL';
         $this->firebase->logActivity($lokasiLog, $foundUser['id_user'], 'LOGIN', [
-            'pesan' => "Pengguna {$foundUser['nama_lengkap']} ({$foundUser['role']}) masuk ke sistem",
+            'pesan' => "{$foundUser['nama_lengkap']} ({$foundUser['role']}) signed in",
             'role' => $foundUser['role'],
         ]);
 
@@ -66,7 +66,7 @@ class AuthService
         return [
             'success' => true,
             'status' => 200,
-            'message' => 'Berhasil masuk.',
+            'message' => 'Signed in successfully.',
             'user' => $foundUser,
         ];
     }
@@ -78,7 +78,7 @@ class AuthService
     {
         $lokasiLog = !empty($user['assigned_id_lokasi']) ? $user['assigned_id_lokasi'] : 'GLOBAL';
         $this->firebase->logActivity($lokasiLog, $user['id_user'] ?? 'UNKNOWN', 'LOGOUT', [
-            'pesan' => "Pengguna " . ($user['nama_lengkap'] ?? 'Staf') . " keluar dari sesi login",
+            'pesan' => ($user['nama_lengkap'] ?? 'Staff') . " signed out",
         ]);
     }
 
@@ -94,10 +94,10 @@ class AuthService
         foreach ($users as $u) {
             if (!is_array($u)) continue;
             if (strtolower($u['email'] ?? '') === $emailLow) {
-                return ['success' => false, 'status' => 422, 'message' => 'Email sudah terdaftar.'];
+                return ['success' => false, 'status' => 422, 'message' => 'Email is already registered.'];
             }
             if (strtolower($u['username'] ?? '') === $usernameLow) {
-                return ['success' => false, 'status' => 422, 'message' => 'Username sudah dipakai.'];
+                return ['success' => false, 'status' => 422, 'message' => 'Username is already taken.'];
             }
         }
 
@@ -118,7 +118,7 @@ class AuthService
         $this->firebase->set('idx_email/' . FirebaseService::emailIndexKey($emailLow), $idUser);
 
         $this->firebase->logActivity('GLOBAL', $idUser, 'MASTER_CRUD', [
-            'pesan' => "Registrasi member baru: {$userData['nama_lengkap']} (@{$usernameLow})",
+            'pesan' => "Registered new member: {$userData['nama_lengkap']} (@{$usernameLow})",
         ]);
 
         unset($userData['password_hash']);
@@ -126,7 +126,7 @@ class AuthService
         return [
             'success' => true,
             'status' => 201,
-            'message' => 'Registrasi akun member berhasil.',
+            'message' => 'Member registration successful.',
             'user' => $userData,
         ];
     }

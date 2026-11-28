@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Denah')
+@section('title', 'Parking Map')
 
 @section('content')
 @php
@@ -9,21 +9,21 @@
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-3">
-            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Denah</h1>
+            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Parking Map</h1>
             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EEF2F6] text-[#1B365D]">
-                {{ $activeMallCount }} lokasi aktif
+                {{ $activeMallCount }} active {{ $activeMallCount === 1 ? 'location' : 'locations' }}
             </span>
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
             <form method="GET" action="{{ route('admin.denah') }}" class="flex items-center gap-2">
-                <label for="lokasi-select" class="text-xs font-medium text-[#52525B]">Lokasi:</label>
+                <label for="lokasi-select" class="text-xs font-medium text-[#52525B]">Location:</label>
                 <select id="lokasi-select" name="lokasi" onchange="this.form.submit()"
                         class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-sm font-semibold text-[#18181B] focus:border-[#1B365D] focus:outline-none">
                     @foreach($locations as $lid => $loc)
                         @if(is_array($loc))
                             <option value="{{ $lid }}" {{ $activeLocId === $lid ? 'selected' : '' }}>
-                                {{ $loc['nama_lokasi'] ?? $lid }} {{ empty($loc['status_aktif']) ? '(Nonaktif)' : '' }}
+                                {{ $loc['nama_lokasi'] ?? $lid }} {{ empty($loc['status_aktif']) ? '(Inactive)' : '' }}
                             </option>
                         @endif
                     @endforeach
@@ -32,39 +32,39 @@
 
             <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'area-slot']) }}"
                class="h-10 px-4 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-sm font-semibold inline-flex items-center gap-2 transition">
-                <span>Kelola Area</span>
+                <span>Manage Areas</span>
             </a>
         </div>
     </div>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="rounded-xl bg-white border border-[#E4E4E7] p-4">
-            <div class="text-xs font-medium text-[#71717A]">Kosong</div>
+            <div class="text-xs font-medium text-[#71717A]">Available</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="font-mono text-2xl font-bold text-[#15803D]">{{ $kpi['hijau'] }}</span>
-                <span class="text-xs text-[#71717A]">dari {{ $kpi['total'] }} slot</span>
+                <span class="text-xs text-[#71717A]">of {{ $kpi['total'] }} slots</span>
             </div>
         </div>
         <div class="rounded-xl bg-white border border-[#E4E4E7] p-4">
-            <div class="text-xs font-medium text-[#71717A]">Booking</div>
+            <div class="text-xs font-medium text-[#71717A]">Booked</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="font-mono text-2xl font-bold text-[#C2410C]">{{ $kpi['oranye'] }}</span>
-                <span class="text-xs text-[#71717A]">Dipesan</span>
+                <span class="text-xs text-[#71717A]">Reserved</span>
             </div>
         </div>
         <div class="rounded-xl bg-white border border-[#E4E4E7] p-4">
-            <div class="text-xs font-medium text-[#71717A]">Terisi</div>
+            <div class="text-xs font-medium text-[#71717A]">Occupied</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="font-mono text-2xl font-bold text-[#B91C1C]">{{ $kpi['merah'] }}</span>
-                <span class="text-xs text-[#71717A]">Sedang parkir</span>
+                <span class="text-xs text-[#71717A]">Parked now</span>
             </div>
         </div>
         <div class="rounded-xl border p-4 {{ $kpi['overstay'] > 0 ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-white border-[#E4E4E7]' }}">
-            <div class="text-xs font-medium {{ $kpi['overstay'] > 0 ? 'text-[#991B1B]' : 'text-[#71717A]' }}">Lewat Waktu</div>
+            <div class="text-xs font-medium {{ $kpi['overstay'] > 0 ? 'text-[#991B1B]' : 'text-[#71717A]' }}">Overstay</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="font-mono text-2xl font-bold {{ $kpi['overstay'] > 0 ? 'text-[#DC2626]' : 'text-[#18181B]' }}">{{ $kpi['overstay'] }}</span>
                 <span class="text-xs {{ $kpi['overstay'] > 0 ? 'text-[#B91C1C] font-semibold' : 'text-[#71717A]' }}">
-                    {{ $kpi['overstay'] > 0 ? 'Kena denda' : 'Aman' }}
+                    {{ $kpi['overstay'] > 0 ? 'Fine applied' : 'Normal' }}
                 </span>
             </div>
         </div>
@@ -83,29 +83,29 @@
                     </a>
                 @endif
             @empty
-                <span class="pb-3 text-sm text-[#71717A]">Belum ada zona aktif di lokasi ini.</span>
+                <span class="pb-3 text-sm text-[#71717A]">No active zones at this location.</span>
             @endforelse
         </div>
 
         <div class="flex items-center gap-5 pb-3 text-xs font-medium text-[#52525B]">
             <span class="inline-flex items-center gap-2">
                 <span class="w-3.5 h-3.5 rounded-[3px] bg-[#F0FDF4] border-[1.5px] border-[#4ADE80]"></span>
-                Kosong ({{ $zoneCounts['hijau'] }})
+                Available ({{ $zoneCounts['hijau'] }})
             </span>
             <span class="inline-flex items-center gap-2">
                 <span class="w-3.5 h-3.5 rounded-[3px] bg-[#FFF7ED] border-[1.5px] border-[#FB923C]"></span>
-                Booking ({{ $zoneCounts['oranye'] }})
+                Booked ({{ $zoneCounts['oranye'] }})
             </span>
             <span class="inline-flex items-center gap-2">
                 <span class="w-3.5 h-3.5 rounded-[3px] bg-[#FEF2F2] border-[1.5px] border-[#F87171]"></span>
-                Terisi ({{ $zoneCounts['merah'] }}@if($zoneCounts['overstay'] > 0), {{ $zoneCounts['overstay'] }} Lewat Waktu @endif)
+                Occupied ({{ $zoneCounts['merah'] }}@if($zoneCounts['overstay'] > 0), {{ $zoneCounts['overstay'] }} Overstay @endif)
             </span>
         </div>
     </div>
 
     @if(count($topRow) === 0 && count($bottomRow) === 0)
         <div class="rounded-xl bg-white border border-[#E4E4E7] p-10 text-center text-sm text-[#71717A]">
-            Belum ada slot parkir di zona ini. Tambahkan zona melalui menu <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'area-slot']) }}" class="text-[#1B365D] font-semibold underline">Kelola Area</a>.
+            No parking slots in this zone yet. Add a zone in <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'area-slot']) }}" class="text-[#1B365D] font-semibold underline">Manage Areas</a>.
         </div>
     @else
         <div class="space-y-3">
@@ -116,7 +116,7 @@
             </div>
 
             <div class="h-12 rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex items-center justify-center text-xs font-medium text-[#71717A]">
-                Jalur kendaraan - {{ $zones[$activeZonaId]['nama_zona'] ?? 'Zona Aktif' }}
+                Driving Lane — {{ $zones[$activeZonaId]['nama_zona'] ?? 'Active Zone' }}
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

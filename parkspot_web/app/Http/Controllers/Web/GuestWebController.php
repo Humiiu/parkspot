@@ -27,17 +27,17 @@ class GuestWebController extends Controller
     {
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
         if (!is_array($trx)) {
-            abort(404, 'Karcis parkir tidak ditemukan.');
+            abort(404, 'Parking ticket not found.');
         }
 
         $token = (string)$request->query('t', '');
         $expected = (string)($trx['guest_token'] ?? '');
         if ($expected === '' || $token === '' || !hash_equals($expected, $token)) {
-            abort(403, 'Akses ditolak: tautan karcis tidak sah atau token telah diubah.');
+            abort(403, 'Access denied: invalid or tampered ticket link.');
         }
 
         if ($rejectCompleted && ($trx['status_parkir'] ?? '') === 'selesai') {
-            abort(403, 'Akses ditolak: transaksi parkir untuk karcis ini sudah selesai.');
+            abort(403, 'Access denied: this parking session is already completed.');
         }
 
         return array_merge($trx, ['id_parkir' => $idParkir, 'id_lokasi' => $idLokasi]);
@@ -190,7 +190,7 @@ class GuestWebController extends Controller
         }
 
         return redirect()->route('guest.paid', [$idLokasi, $idParkir, 't' => $token])
-            ->with('success', 'Pembayaran QRIS berhasil diverifikasi!');
+            ->with('success', 'QRIS payment confirmed.');
     }
 
     // ===================== B3b. LUNAS & QR GERBANG KELUAR =====================

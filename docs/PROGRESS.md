@@ -161,6 +161,10 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
      - Penutupan celah Soal UKK Paket 2 & Proposal (`UJI-01`–`UJI-23`): tambah **CRUD Kendaraan** Admin (`Master -> Kendaraan`), **Edit & Nonaktifkan** Lokasi/Area/Zona, validasi **anti-bentrok jadwal shift**, **filter tanggal** & sinkronisasi kategori **Log Aktivitas** (`"Tidak ada aktivitas"`), **filter rentang tanggal** Rekap Owner (termasuk PDF & Excel), serta penolakan karcis selesai (`UJI-11`).
      - Pembersihan total UI dari *AI slop*, emoji acak, link uji hardcoded, jargon Inggris, dan label bertele-tele (0 sisa temuan scan) sesuai bahasa Proposal UKK.
      - Verifikasi end-to-end `ParkSpotWebSmokeTest` (**85 assertions PASS**) dari *empty state* + *auto-cleanup* kembali ke *Real App State*.
+   - [x] **Standarisasi Bahasa UI Web & Sinkronisasi Desain OpenPencil (29 November 2026):**
+     - Penyesuaian seluruh UI Web Laravel (`parkspot_web`: 22 Blade views, 5 Web controllers, middleware, 6 services, struk thermal 58mm, ekspor PDF & Excel) ke bahasa Inggris operasional yang natural dan ringkas (`Parking Map`, `Master Data`, `Shifts`, `Activity Log`, `Gate POS`, `Close Shift`, `Reports`, dsb.) tanpa mengubah key/enum skema Firebase RTDB.
+     - Penambahan 3 layar sub-tab Master Admin baru (`D2b v2. Master Areas & Slots`, `D2c v2. Master Vehicles`, `D2d v2. Master Users`) dan sinkronisasi penuh seluruh **19 layar Web `v2`** di OpenPencil (`A0–A4`, `B1–B3b`, `D1–D4` + `D2b–D2d`, `E1–E2`) dengan verifikasi visual ekspor gambar.
+     - Verifikasi penuh pasca-perubahan: `php -l` 34 file (0 error), `npm run build` Vite OK, `ParkSpotWebSmokeTest` (**85 assertions PASS**), dan *rebuild cache* Laravel (`config`/`route`/`view`).
 3. **Tahap 3: Penyesuaian Aplikasi Mobile Flutter (`parkspot_mobile`)**
    - Tambah layar pemilih Mall (Multi-Mall Switcher).
    - Tampilan denah 12 slot per zona berbasis grid 2x6.

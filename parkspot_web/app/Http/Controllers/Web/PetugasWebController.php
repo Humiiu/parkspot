@@ -122,7 +122,7 @@ class PetugasWebController extends Controller
         $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
         $shift = $this->ensureActiveShift();
         if (!$shift) {
-            return redirect()->route('pos.shift')->with('error', 'Buka shift kasir terlebih dahulu sebelum mengoperasikan gerbang.');
+            return redirect()->route('pos.shift')->with('error', 'Please open your shift before operating the gate.');
         }
 
         $lokasiId = $user['assigned_id_lokasi'];
@@ -180,14 +180,14 @@ class PetugasWebController extends Controller
     {
         $shift = $this->ensureActiveShift();
         if (!$shift) {
-            return redirect()->route('pos.shift')->with('error', 'Shift belum aktif.');
+            return redirect()->route('pos.shift')->with('error', 'No active shift found.');
         }
 
         $validated = $request->validate([
             'plat_or_qr' => 'required|string|max:64',
             'jenis_kendaraan' => 'required|in:mobil,motor',
         ], [
-            'plat_or_qr.required' => 'Masukkan pelat nomor atau pindai QR Booking.',
+            'plat_or_qr.required' => 'Enter a license plate or scan a booking QR.',
         ]);
 
         $user = $this->currentUser();
@@ -215,7 +215,7 @@ class PetugasWebController extends Controller
         $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
         $shift = $this->ensureActiveShift();
         if (!$shift) {
-            return redirect()->route('pos.shift')->with('error', 'Buka shift kasir terlebih dahulu.');
+            return redirect()->route('pos.shift')->with('error', 'Please open your shift first.');
         }
 
         $lokasiId = $user['assigned_id_lokasi'];
@@ -289,7 +289,7 @@ class PetugasWebController extends Controller
     {
         $shift = $this->ensureActiveShift();
         if (!$shift) {
-            return redirect()->route('pos.shift')->with('error', 'Shift belum aktif.');
+            return redirect()->route('pos.shift')->with('error', 'No active shift found.');
         }
 
         $validated = $request->validate([
@@ -473,13 +473,13 @@ class PetugasWebController extends Controller
     {
         $user = $this->currentUser();
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
-        abort_unless(is_array($trx), 404, 'Transaksi tidak ditemukan.');
+        abort_unless(is_array($trx), 404, 'Transaction not found.');
 
         if ($request->boolean('reprint')) {
             $trx = $this->parkingService->incrementReprint($idLokasi, $idParkir, $user['id_user'] ?? null) ?? $trx;
         }
 
-        $receipt = $this->receiptService->buildReceiptData($type, $idLokasi, $trx, $user['nama_lengkap'] ?? 'Petugas POS');
+        $receipt = $this->receiptService->buildReceiptData($type, $idLokasi, $trx, $user['nama_lengkap'] ?? 'Gate Staff');
         return view('receipts.thermal-58mm-print', ['r' => $receipt]);
     }
 
@@ -487,19 +487,19 @@ class PetugasWebController extends Controller
     {
         $user = $this->currentUser();
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
-        abort_unless(is_array($trx), 404, 'Transaksi tidak ditemukan.');
+        abort_unless(is_array($trx), 404, 'Transaction not found.');
 
         // Untuk akses tamu (tanpa login), wajib cocok guest_token (Anti-IDOR)
         if (empty($user['id_user'])) {
             $token = (string)$request->query('t', '');
-            abort_unless($token !== '' && hash_equals((string)($trx['guest_token'] ?? ''), $token), 403, 'Token karcis tidak valid.');
+            abort_unless($token !== '' && hash_equals((string)($trx['guest_token'] ?? ''), $token), 403, 'Invalid ticket token.');
         } elseif ($request->boolean('reprint')) {
             $trx = $this->parkingService->incrementReprint($idLokasi, $idParkir, $user['id_user']) ?? $trx;
         }
 
-        $receipt = $this->receiptService->buildReceiptData($type, $idLokasi, $trx, $user['nama_lengkap'] ?? 'Petugas POS');
+        $receipt = $this->receiptService->buildReceiptData($type, $idLokasi, $trx, $user['nama_lengkap'] ?? 'Gate Staff');
         $pdf = $this->receiptService->generatePdf58mm($receipt);
-        $prefix = $type === 'entry' ? 'Karcis' : 'Struk';
+        $prefix = $type === 'entry' ? 'Ticket' : 'Receipt';
 
         return $pdf->download("ParkSpot_{$prefix}_{$idParkir}.pdf");
     }

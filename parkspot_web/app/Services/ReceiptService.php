@@ -67,16 +67,24 @@ class ReceiptService
             ? 'data:image/svg+xml;base64,' . base64_encode((string)file_get_contents($logoMonoSvgPath))
             : null;
 
+        $rawMethod = strtolower((string)($trx['metode_bayar'] ?? 'tunai'));
+        $methodLabel = match ($rawMethod) {
+            'tunai' => 'CASH',
+            'qris' => 'QRIS',
+            'qris+tunai' => 'QRIS + CASH',
+            default => strtoupper($rawMethod ?: 'CASH'),
+        };
+
         return [
             'type' => $isEntry ? 'entry' : 'exit',
             'id_parkir' => $idParkir,
             'id_lokasi' => $idLokasi,
             'nama_lokasi' => strtoupper($lokasi['nama_lokasi'] ?? 'BINTARO JAYA XCHANGE MALL'),
             'plat_formatted' => FirebaseService::formatPlate($trx['plat_nomor_clean'] ?? ''),
-            'jenis_kendaraan' => ucfirst($trx['jenis_kendaraan'] ?? 'mobil'),
-            'tipe_pengunjung' => !empty($trx['id_user']) ? 'Member' : 'Tamu',
-            'nama_area' => $area['nama_area'] ?? 'Lantai B1',
-            'nama_zona' => $zona['nama_zona'] ?? 'Zona A',
+            'jenis_kendaraan' => strtolower((string)($trx['jenis_kendaraan'] ?? 'mobil')) === 'motor' ? 'Motorcycle' : 'Car',
+            'tipe_pengunjung' => !empty($trx['id_user']) ? 'Member' : 'Guest',
+            'nama_area' => $area['nama_area'] ?? 'Basement B1',
+            'nama_zona' => $zona['nama_zona'] ?? 'Zone A',
             'id_slot' => $trx['id_slot'] ?? '-',
             'waktu_masuk' => $waktuMasuk,
             'waktu_keluar' => $waktuKeluar,
@@ -85,12 +93,12 @@ class ReceiptService
             'denda_overstay' => (int)($trx['denda_overstay'] ?? 0),
             'nominal_bayar_qris' => (int)($trx['nominal_bayar_qris'] ?? 0),
             'sisa_tunai' => max(0, (int)($trx['biaya_total'] ?? 0) - (int)($trx['nominal_bayar_qris'] ?? 0)),
-            'metode_bayar' => strtoupper((string)($trx['metode_bayar'] ?? 'TUNAI')),
-            'status_bayar' => strtoupper((string)($trx['status_bayar'] ?? 'LUNAS')),
+            'metode_bayar' => $methodLabel,
+            'status_bayar' => strtoupper((string)($trx['status_bayar'] ?? 'PAID')),
             'reprint_count' => $reprintCount,
             'is_reprint' => $reprintCount > 0,
             'relocated_from' => $trx['relocated_from'] ?? '',
-            'petugas' => $namaPetugas ?? 'Petugas POS',
+            'petugas' => $namaPetugas ?? 'Gate Staff',
             'guest_url' => $guestUrl,
             'qr_data_uri' => $isEntry ? $this->generateQrDataUri($guestUrl) : null,
             'logo_mono_base64' => $logoMonoBase64,

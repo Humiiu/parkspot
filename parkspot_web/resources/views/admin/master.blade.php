@@ -3,15 +3,25 @@
 @section('title', 'Master Data')
 
 @section('content')
+@php
+    $fmtVehicleType = fn(?string $j) => strtolower((string)$j) === 'motor' ? 'Motorcycle' : 'Car';
+    $fmtRole = fn(?string $r) => match($r) {
+        'petugas' => 'Staff',
+        'admin' => 'Admin',
+        'owner' => 'Owner',
+        'member' => 'Member',
+        default => ucfirst((string)$r),
+    };
+@endphp
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Master data</h1>
+            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Master Data</h1>
         </div>
         <div class="flex flex-wrap items-center gap-3">
             <form method="GET" action="{{ route('admin.master') }}" class="flex items-center gap-2">
                 <input type="hidden" name="tab" value="{{ $tab }}">
-                <label for="master-lokasi" class="text-xs font-medium text-[#52525B]">Lokasi:</label>
+                <label for="master-lokasi" class="text-xs font-medium text-[#52525B]">Location:</label>
                 <select id="master-lokasi" name="lokasi" onchange="this.form.submit()"
                         class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-sm font-semibold text-[#18181B] focus:border-[#1B365D] focus:outline-none">
                     @foreach($locations as $lid => $loc)
@@ -25,47 +35,46 @@
             </form>
             <button type="button" onclick="openLokasiModal()"
                     class="h-10 px-4 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-sm font-semibold transition cursor-pointer">
-                + Tambah Lokasi
+                + Add Location
             </button>
         </div>
     </div>
 
-    {{-- 4 SUB-TAB MASTER DATA --}}
     <div class="flex items-center gap-7 border-b border-[#E4E4E7] overflow-x-auto">
         <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'lokasi-tarif']) }}"
            class="pb-3 text-sm whitespace-nowrap border-b-[3px] {{ $tab === 'lokasi-tarif' ? 'border-[#1B365D] text-[#1B365D] font-bold' : 'border-transparent text-[#52525B] font-medium hover:text-[#18181B]' }}">
-            Lokasi &amp; Tarif
+            Locations &amp; Rates
         </a>
         <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'area-slot']) }}"
            class="pb-3 text-sm whitespace-nowrap border-b-[3px] {{ $tab === 'area-slot' ? 'border-[#1B365D] text-[#1B365D] font-bold' : 'border-transparent text-[#52525B] font-medium hover:text-[#18181B]' }}">
-            Area &amp; Slot
+            Areas &amp; Slots
         </a>
         <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'kendaraan']) }}"
            class="pb-3 text-sm whitespace-nowrap border-b-[3px] {{ $tab === 'kendaraan' ? 'border-[#1B365D] text-[#1B365D] font-bold' : 'border-transparent text-[#52525B] font-medium hover:text-[#18181B]' }}">
-            Kendaraan
+            Vehicles
         </a>
         <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'user-nfc']) }}"
            class="pb-3 text-sm whitespace-nowrap border-b-[3px] {{ $tab === 'user-nfc' ? 'border-[#1B365D] text-[#1B365D] font-bold' : 'border-transparent text-[#52525B] font-medium hover:text-[#18181B]' }}">
-            Pengguna
+            Users
         </a>
     </div>
 
-    {{-- ================= SUB-TAB 1: LOKASI & TARIF ================= --}}
+    {{-- ================= SUB-TAB 1: LOCATIONS & RATES ================= --}}
     @if($tab === 'lokasi-tarif')
         <div class="space-y-6">
             <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
                 <div class="px-5 py-4 border-b border-[#E4E4E7] flex items-center justify-between">
-                    <h2 class="text-base font-bold text-[#18181B]">Daftar Lokasi Mal</h2>
+                    <h2 class="text-base font-bold text-[#18181B]">Locations</h2>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm text-left">
                         <thead class="bg-[#FAFAF9] text-xs font-semibold text-[#52525B] border-b border-[#E4E4E7]">
                             <tr>
-                                <th class="px-5 py-3">Kode &amp; Nama Mal</th>
-                                <th class="px-4 py-3 text-center">Kapasitas</th>
-                                <th class="px-4 py-3 text-center">Jeda Booking</th>
+                                <th class="px-5 py-3">Location</th>
+                                <th class="px-4 py-3 text-center">Capacity</th>
+                                <th class="px-4 py-3 text-center">Booking Buffer</th>
                                 <th class="px-4 py-3 text-center">Status</th>
-                                <th class="px-5 py-3 text-right">Aksi</th>
+                                <th class="px-5 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#F4F4F5]">
@@ -83,16 +92,16 @@
                                             </div>
                                         </td>
                                         <td class="px-4 py-3.5 text-center font-mono text-xs text-[#52525B]">
-                                            {{ $stat['zona'] }} zona · {{ $stat['slot'] }} slot
+                                            {{ $stat['zona'] }} zones · {{ $stat['slot'] }} slots
                                         </td>
                                         <td class="px-4 py-3.5 text-center font-mono text-xs font-semibold text-[#18181B]">
-                                            {{ $loc['buffer_booking_menit'] ?? 30 }} mnt
+                                            {{ $loc['buffer_booking_menit'] ?? 30 }} min
                                         </td>
                                         <td class="px-4 py-3.5 text-center">
                                             @if($aktif)
-                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0FDF4] text-[#15803D]">Aktif</span>
+                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0FDF4] text-[#15803D]">Active</span>
                                             @else
-                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F4F5] text-[#71717A]">Nonaktif</span>
+                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F4F5] text-[#71717A]">Inactive</span>
                                             @endif
                                         </td>
                                         <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
@@ -106,14 +115,14 @@
                                                 <input type="hidden" name="status_aktif" value="{{ $aktif ? 0 : 1 }}">
                                                 <button type="submit"
                                                         class="text-xs font-semibold px-2.5 py-1.5 rounded-md border transition cursor-pointer {{ $aktif ? 'border-[#FECACA] text-[#B91C1C] hover:bg-[#FEF2F2]' : 'border-[#BBF7D0] text-[#15803D] hover:bg-[#F0FDF4]' }}">
-                                                    {{ $aktif ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                    {{ $aktif ? 'Disable' : 'Enable' }}
                                                 </button>
                                             </form>
                                         </td>
                                     </tr>
                                 @endif
                             @empty
-                                <tr><td colspan="5" class="px-5 py-8 text-center text-xs text-[#71717A]">Belum ada lokasi mal terdaftar.</td></tr>
+                                <tr><td colspan="5" class="px-5 py-8 text-center text-xs text-[#71717A]">No locations added yet.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -122,20 +131,20 @@
 
             <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
                 <div class="px-5 py-4 border-b border-[#E4E4E7]">
-                    <h2 class="text-base font-bold text-[#18181B]">Tarif Parkir - {{ $locations[$activeLocId]['nama_lokasi'] ?? $activeLocId }}</h2>
-                    <p class="text-xs text-[#71717A] mt-0.5">Tarif tidak dapat dinonaktifkan selama masih ada kendaraan jenis tersebut yang parkir atau dibooking.</p>
+                    <h2 class="text-base font-bold text-[#18181B]">Parking Rates — {{ $locations[$activeLocId]['nama_lokasi'] ?? $activeLocId }}</h2>
+                    <p class="text-xs text-[#71717A] mt-0.5">Rates cannot be disabled while vehicles of that type are parked or booked.</p>
                 </div>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm text-left">
                         <thead class="bg-[#FAFAF9] text-xs font-semibold text-[#52525B] border-b border-[#E4E4E7]">
                             <tr>
-                                <th class="px-5 py-3">Jenis Kendaraan</th>
-                                <th class="px-4 py-3">Tarif per Jam (Rp)</th>
-                                <th class="px-4 py-3">Biaya Booking Awal (Rp)</th>
-                                <th class="px-4 py-3 text-[#C2410C]">Denda Lewat Waktu / Jam (Rp)</th>
+                                <th class="px-5 py-3">Vehicle Type</th>
+                                <th class="px-4 py-3">Hourly Rate (Rp)</th>
+                                <th class="px-4 py-3">Booking Fee (Rp)</th>
+                                <th class="px-4 py-3 text-[#C2410C]">Overstay Fine / Hr (Rp)</th>
                                 <th class="px-4 py-3 text-center">Status</th>
-                                <th class="px-5 py-3 text-right">Simpan</th>
+                                <th class="px-5 py-3 text-right">Save</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#F4F4F5]">
@@ -157,7 +166,7 @@
                                         <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
                                         <input type="hidden" name="id_tarif" value="{{ $matchedId }}">
                                         <input type="hidden" name="jenis_kendaraan" value="{{ $jenis }}">
-                                        <td class="px-5 py-3.5 font-semibold text-[#18181B] capitalize">{{ $jenis }}</td>
+                                        <td class="px-5 py-3.5 font-semibold text-[#18181B]">{{ $fmtVehicleType($jenis) }}</td>
                                         <td class="px-4 py-3.5">
                                             <input type="number" name="tarif_per_jam" min="0" step="500" value="{{ (int)($tData['tarif_per_jam'] ?? 0) }}"
                                                    class="w-36 h-9 rounded-md border border-[#D4D4D8] px-2.5 font-mono text-sm font-semibold focus:border-[#1B365D] focus:outline-none">
@@ -172,14 +181,14 @@
                                         </td>
                                         <td class="px-4 py-3.5 text-center">
                                             <select name="status_aktif" class="h-9 rounded-md border border-[#D4D4D8] px-2 text-xs font-semibold">
-                                                <option value="1" {{ !empty($tData['status_aktif']) ? 'selected' : '' }}>Aktif</option>
-                                                <option value="0" {{ empty($tData['status_aktif']) ? 'selected' : '' }}>Nonaktif</option>
+                                                <option value="1" {{ !empty($tData['status_aktif']) ? 'selected' : '' }}>Active</option>
+                                                <option value="0" {{ empty($tData['status_aktif']) ? 'selected' : '' }}>Inactive</option>
                                             </select>
                                         </td>
                                         <td class="px-5 py-3.5 text-right">
                                             <button type="submit"
                                                     class="h-9 px-3.5 rounded-md bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold transition cursor-pointer">
-                                                Simpan
+                                                Save
                                             </button>
                                         </td>
                                     </form>
@@ -191,22 +200,21 @@
             </div>
         </div>
 
-    {{-- ================= SUB-TAB 2: AREA & SLOT ================= --}}
+    {{-- ================= SUB-TAB 2: AREAS & SLOTS ================= --}}
     @elseif($tab === 'area-slot')
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div class="lg:col-span-7 space-y-5">
-                {{-- DAFTAR AREA / LANTAI --}}
                 <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
                     <div class="px-5 py-4 border-b border-[#E4E4E7]">
-                        <h2 class="text-base font-bold text-[#18181B]">Daftar Area / Lantai</h2>
+                        <h2 class="text-base font-bold text-[#18181B]">Areas / Floors</h2>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left">
                             <thead class="bg-[#FAFAF9] text-xs font-semibold text-[#52525B] border-b border-[#E4E4E7]">
                                 <tr>
-                                    <th class="px-5 py-3">Nama Area</th>
+                                    <th class="px-5 py-3">Area Name</th>
                                     <th class="px-4 py-3 text-center">Status</th>
-                                    <th class="px-5 py-3 text-right">Aksi</th>
+                                    <th class="px-5 py-3 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-[#F4F4F5]">
@@ -221,13 +229,13 @@
                                                     <input type="text" name="nama_area" value="{{ $a['nama_area'] ?? $aid }}" required
                                                            class="h-8 rounded-md border border-[#D4D4D8] px-2.5 text-sm font-medium text-[#18181B] focus:border-[#1B365D] focus:outline-none">
                                                     <button type="submit" class="h-8 px-2.5 rounded-md border border-[#D4D4D8] hover:border-[#1B365D] text-xs font-semibold text-[#1B365D] cursor-pointer">
-                                                        Simpan
+                                                        Save
                                                     </button>
                                                 </form>
                                             </td>
                                             <td class="px-4 py-3 text-center">
                                                 <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $aAktif ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#F4F4F5] text-[#71717A]' }}">
-                                                    {{ $aAktif ? 'Aktif' : 'Nonaktif' }}
+                                                    {{ $aAktif ? 'Active' : 'Inactive' }}
                                                 </span>
                                             </td>
                                             <td class="px-5 py-3 text-right">
@@ -236,35 +244,34 @@
                                                     <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
                                                     <input type="hidden" name="status_aktif" value="{{ $aAktif ? 0 : 1 }}">
                                                     <button type="submit" class="text-xs font-semibold {{ $aAktif ? 'text-[#B91C1C]' : 'text-[#15803D]' }} hover:underline cursor-pointer">
-                                                        {{ $aAktif ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                        {{ $aAktif ? 'Disable' : 'Enable' }}
                                                     </button>
                                                 </form>
                                             </td>
                                         </tr>
                                     @endif
                                 @empty
-                                    <tr><td colspan="3" class="px-5 py-6 text-center text-xs text-[#71717A]">Belum ada area di lokasi ini.</td></tr>
+                                    <tr><td colspan="3" class="px-5 py-6 text-center text-xs text-[#71717A]">No areas at this location yet.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
                 </div>
 
-                {{-- DAFTAR ZONA & KAPASITAS SLOT --}}
                 <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
                     <div class="px-5 py-4 border-b border-[#E4E4E7]">
-                        <h2 class="text-base font-bold text-[#18181B]">Daftar Zona - {{ $locations[$activeLocId]['nama_lokasi'] ?? $activeLocId }}</h2>
+                        <h2 class="text-base font-bold text-[#18181B]">Zones — {{ $locations[$activeLocId]['nama_lokasi'] ?? $activeLocId }}</h2>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left">
                             <thead class="bg-[#FAFAF9] text-xs font-semibold text-[#52525B] border-b border-[#E4E4E7]">
                                 <tr>
-                                    <th class="px-5 py-3">Zona</th>
+                                    <th class="px-5 py-3">Zone</th>
                                     <th class="px-4 py-3">Area</th>
-                                    <th class="px-4 py-3 text-center">Prioritas</th>
-                                    <th class="px-4 py-3 text-center">Slot</th>
+                                    <th class="px-4 py-3 text-center">Priority</th>
+                                    <th class="px-4 py-3 text-center">Slots</th>
                                     <th class="px-4 py-3 text-center">Status</th>
-                                    <th class="px-5 py-3 text-right">Aksi</th>
+                                    <th class="px-5 py-3 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-[#F4F4F5]">
@@ -290,7 +297,7 @@
                                             </td>
                                             <td class="px-4 py-3.5 text-center">
                                                 <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $zAktif ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#F4F4F5] text-[#71717A]' }}">
-                                                    {{ $zAktif ? 'Aktif' : 'Nonaktif' }}
+                                                    {{ $zAktif ? 'Active' : 'Inactive' }}
                                                 </span>
                                             </td>
                                             <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
@@ -304,18 +311,18 @@
                                                     <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
                                                     <input type="hidden" name="status_aktif" value="{{ $zAktif ? 0 : 1 }}">
                                                     <button type="submit" class="text-xs font-semibold {{ $zAktif ? 'text-[#B91C1C]' : 'text-[#15803D]' }} hover:underline cursor-pointer">
-                                                        {{ $zAktif ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                        {{ $zAktif ? 'Disable' : 'Enable' }}
                                                     </button>
                                                 </form>
                                                 <a href="{{ route('admin.denah', ['lokasi' => $activeLocId, 'zona' => $zid]) }}"
                                                    class="text-xs font-semibold text-[#52525B] hover:text-[#18181B]">
-                                                    Denah
+                                                    View Map
                                                 </a>
                                             </td>
                                         </tr>
                                     @endif
                                 @empty
-                                    <tr><td colspan="6" class="px-5 py-6 text-center text-xs text-[#71717A]">Belum ada zona di lokasi ini.</td></tr>
+                                    <tr><td colspan="6" class="px-5 py-6 text-center text-xs text-[#71717A]">No zones at this location yet.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -325,22 +332,22 @@
 
             <div class="lg:col-span-5 space-y-5">
                 <div class="rounded-xl bg-white border border-[#E4E4E7] p-5 space-y-3">
-                    <h2 class="text-base font-bold text-[#18181B]">Tambah Area</h2>
+                    <h2 class="text-base font-bold text-[#18181B]">Add Area</h2>
                     <form method="POST" action="{{ route('admin.master.area') }}" class="flex gap-2">
                         @csrf
                         <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
-                        <input type="text" name="nama_area" required placeholder="Nama lantai atau area"
+                        <input type="text" name="nama_area" required placeholder="Floor or area name"
                                class="flex-1 h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm focus:border-[#1B365D] focus:outline-none">
                         <button type="submit" class="h-10 px-4 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold cursor-pointer">
-                            Tambah
+                            Add
                         </button>
                     </form>
                 </div>
 
                 <div class="rounded-xl bg-white border border-[#E4E4E7] p-5 space-y-4">
                     <div>
-                        <h2 class="text-base font-bold text-[#18181B]">Tambah Zona</h2>
-                        <p class="text-xs text-[#71717A]">Maksimal 12 slot per zona.</p>
+                        <h2 class="text-base font-bold text-[#18181B]">Add Zone</h2>
+                        <p class="text-xs text-[#71717A]">Maximum 12 slots per zone.</p>
                     </div>
                     <form method="POST" action="{{ route('admin.master.zona') }}" class="space-y-3">
                         @csrf
@@ -356,48 +363,48 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Nama Zona</label>
-                            <input type="text" name="nama_zona" required placeholder="Nama zona dan patokan tempat"
+                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Zone Name</label>
+                            <input type="text" name="nama_zona" required placeholder="Zone name and landmark"
                                    class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
                         </div>
                         <div class="grid grid-cols-3 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-[#52525B] mb-1">Kode Awalan</label>
+                                <label class="block text-xs font-semibold text-[#52525B] mb-1">Slot Prefix</label>
                                 <input type="text" name="prefix_kode" required maxlength="3" placeholder="D"
                                        class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm uppercase">
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-[#52525B] mb-1">Prioritas</label>
+                                <label class="block text-xs font-semibold text-[#52525B] mb-1">Priority</label>
                                 <input type="number" name="prioritas_jarak_lobby" required min="1" max="20" value="{{ count($zones) + 1 }}"
                                        class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-[#52525B] mb-1">Jumlah Slot</label>
+                                <label class="block text-xs font-semibold text-[#52525B] mb-1">Slot Count</label>
                                 <input type="number" name="jumlah_slot" required min="1" max="12" value="12"
                                        class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm">
                             </div>
                         </div>
                         <button type="submit" class="w-full h-10 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-sm font-semibold cursor-pointer">
-                            Simpan Zona
+                            Save Zone
                         </button>
                     </form>
                 </div>
             </div>
         </div>
 
-    {{-- ================= SUB-TAB 3: KENDARAAN (CRUD KENDARAAN + RESET PELAT) ================= --}}
+    {{-- ================= SUB-TAB 3: VEHICLES ================= --}}
     @elseif($tab === 'kendaraan')
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
             <div class="xl:col-span-8 rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
                 <div class="px-5 py-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="text-base font-bold text-[#18181B]">Daftar Kendaraan</h2>
+                    <h2 class="text-base font-bold text-[#18181B]">Vehicles</h2>
                     <form method="GET" action="{{ route('admin.master') }}" class="flex gap-2">
                         <input type="hidden" name="lokasi" value="{{ $activeLocId }}">
                         <input type="hidden" name="tab" value="kendaraan">
-                        <input type="text" name="cari_plat" value="{{ $searchPlate }}" placeholder="Cari pelat nomor"
+                        <input type="text" name="cari_plat" value="{{ $searchPlate }}" placeholder="Search plate number"
                                class="h-9 rounded-lg border border-[#D4D4D8] px-3 font-mono text-xs uppercase focus:border-[#1B365D] focus:outline-none">
                         <button type="submit" class="h-9 px-3.5 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold cursor-pointer">
-                            Cari
+                            Search
                         </button>
                         @if($searchPlate !== '')
                             <a href="{{ route('admin.master', ['lokasi' => $activeLocId, 'tab' => 'kendaraan']) }}"
@@ -411,25 +418,25 @@
                     <table class="w-full text-sm text-left">
                         <thead class="bg-[#FAFAF9] text-xs font-semibold text-[#52525B] border-b border-[#E4E4E7]">
                             <tr>
-                                <th class="px-5 py-3">Pelat Nomor</th>
-                                <th class="px-4 py-3">Jenis &amp; Warna</th>
-                                <th class="px-4 py-3">Pemilik &amp; Akun Tertaut</th>
-                                <th class="px-4 py-3">Kode Keluarga</th>
-                                <th class="px-5 py-3 text-right">Aksi</th>
+                                <th class="px-5 py-3">License Plate</th>
+                                <th class="px-4 py-3">Type &amp; Color</th>
+                                <th class="px-4 py-3">Owner &amp; Linked Accounts</th>
+                                <th class="px-4 py-3">Family Code</th>
+                                <th class="px-5 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#F4F4F5]">
                             @forelse($vehicles as $v)
                                 <tr>
                                     <td class="px-5 py-3.5 font-mono font-bold text-[#18181B]">{{ $v['plat_formatted'] }}</td>
-                                    <td class="px-4 py-3.5 text-xs text-[#52525B] capitalize">
-                                        {{ $v['jenis_kendaraan'] ?? 'mobil' }}{{ !empty($v['warna']) ? ' · ' . $v['warna'] : '' }}
+                                    <td class="px-4 py-3.5 text-xs text-[#52525B]">
+                                        {{ $fmtVehicleType($v['jenis_kendaraan'] ?? 'mobil') }}{{ !empty($v['warna']) ? ' · ' . $v['warna'] : '' }}
                                     </td>
                                     <td class="px-4 py-3.5 text-xs">
-                                        <div class="font-semibold text-[#18181B]">{{ $v['owner_nama'] }}</div>
+                                        <div class="font-semibold text-[#18181B]">{{ $v['owner_nama'] === 'Tamu' ? 'Guest' : $v['owner_nama'] }}</div>
                                         @if(!empty($v['linked_users']))
                                             <div class="text-[11px] text-[#71717A]">
-                                                {{ $v['linked_count'] }} akun: {{ collect($v['linked_users'])->pluck('nama')->implode(', ') }}
+                                                {{ $v['linked_count'] }} linked: {{ collect($v['linked_users'])->pluck('nama')->implode(', ') }}
                                             </div>
                                         @endif
                                     </td>
@@ -444,22 +451,22 @@
                                         </button>
                                         @if(!empty($v['id_owner_utama']) || $v['linked_count'] > 0)
                                             <form method="POST" action="{{ route('admin.master.reset_plat') }}" class="inline"
-                                                  onsubmit="return confirm('Cabut kepemilikan pelat {{ $v['plat_formatted'] }}?')">
+                                                  onsubmit="return confirm('Reset ownership for plate {{ $v['plat_formatted'] }}?')">
                                                 @csrf
                                                 <input type="hidden" name="plat_nomor" value="{{ $v['plat_nomor_clean'] }}">
                                                 <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
                                                 <button type="submit" class="text-xs font-semibold text-[#C2410C] hover:underline cursor-pointer">
-                                                    Reset Pelat
+                                                    Reset Plate
                                                 </button>
                                             </form>
                                         @endif
                                         <form method="POST" action="{{ route('admin.master.kendaraan.delete') }}" class="inline"
-                                              onsubmit="return confirm('Hapus data kendaraan {{ $v['plat_formatted'] }}?')">
+                                              onsubmit="return confirm('Delete vehicle {{ $v['plat_formatted'] }}?')">
                                             @csrf
                                             <input type="hidden" name="plat_nomor" value="{{ $v['plat_nomor_clean'] }}">
                                             <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
                                             <button type="submit" class="text-xs font-semibold text-[#DC2626] hover:underline cursor-pointer">
-                                                Hapus
+                                                Delete
                                             </button>
                                         </form>
                                     </td>
@@ -467,7 +474,7 @@
                             @empty
                                 <tr>
                                     <td colspan="5" class="px-5 py-10 text-center text-xs text-[#71717A]">
-                                        Belum ada data kendaraan terdaftar.
+                                        No vehicles registered yet.
                                     </td>
                                 </tr>
                             @endforelse
@@ -478,7 +485,7 @@
 
             <div class="xl:col-span-4 rounded-xl bg-white border border-[#E4E4E7] p-5 space-y-4">
                 <div class="flex items-center justify-between">
-                    <h2 id="veh-form-title" class="text-base font-bold text-[#18181B]">Tambah Kendaraan</h2>
+                    <h2 id="veh-form-title" class="text-base font-bold text-[#18181B]">Add Vehicle</h2>
                     <button type="button" onclick="resetVehicleForm()" class="text-xs font-semibold text-[#71717A] hover:text-[#18181B] cursor-pointer">Reset</button>
                 </div>
 
@@ -486,28 +493,28 @@
                     @csrf
                     <input type="hidden" name="id_lokasi" value="{{ $activeLocId }}">
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Pelat Nomor</label>
-                        <input type="text" name="plat_nomor" id="v_plat" required placeholder="X 0000 XXX"
+                        <label class="block text-xs font-semibold text-[#52525B] mb-1">License Plate</label>
+                        <input type="text" name="plat_nomor" id="v_plat" required placeholder="B 1234 ABC"
                                class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm uppercase">
                     </div>
                     <div class="grid grid-cols-2 gap-2.5">
                         <div>
-                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Jenis</label>
+                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Type</label>
                             <select name="jenis_kendaraan" id="v_jenis" required class="w-full h-10 rounded-lg border border-[#D4D4D8] px-2.5 text-sm bg-white">
-                                <option value="mobil">Mobil</option>
-                                <option value="motor">Motor</option>
+                                <option value="mobil">Car</option>
+                                <option value="motor">Motorcycle</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Warna</label>
-                            <input type="text" name="warna" id="v_warna" placeholder="Opsional"
+                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Color</label>
+                            <input type="text" name="warna" id="v_warna" placeholder="Optional"
                                    class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
                         </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Pemilik Member (Opsional)</label>
+                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Member Owner (Optional)</label>
                         <select name="id_owner_utama" id="v_owner" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-xs bg-white">
-                            <option value="">Tamu (tanpa akun member)</option>
+                            <option value="">Guest (unlinked)</option>
                             @foreach($users as $uid => $u)
                                 @if(is_array($u) && ($u['role'] ?? '') === 'member' && !empty($u['status_aktif']))
                                     <option value="{{ $u['id_user'] ?? $uid }}">{{ $u['nama_lengkap'] ?? $uid }}</option>
@@ -516,30 +523,30 @@
                         </select>
                     </div>
                     <button type="submit" class="w-full h-10 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-sm font-semibold cursor-pointer">
-                        Simpan Kendaraan
+                        Save Vehicle
                     </button>
                 </form>
             </div>
         </div>
 
-    {{-- ================= SUB-TAB 4: PENGGUNA ================= --}}
+    {{-- ================= SUB-TAB 4: USERS ================= --}}
     @elseif($tab === 'user-nfc')
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
             <div class="xl:col-span-8 rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
                 <div class="px-5 py-4 border-b border-[#E4E4E7] flex items-center justify-between">
-                    <h2 class="text-base font-bold text-[#18181B]">Daftar Pengguna</h2>
-                    <span class="text-xs text-[#71717A]">{{ count($users) }} akun</span>
+                    <h2 class="text-base font-bold text-[#18181B]">Users</h2>
+                    <span class="text-xs text-[#71717A]">{{ count($users) }} {{ count($users) === 1 ? 'account' : 'accounts' }}</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm text-left">
                         <thead class="bg-[#FAFAF9] text-xs font-semibold text-[#52525B] border-b border-[#E4E4E7]">
                             <tr>
-                                <th class="px-5 py-3">Nama &amp; Akun</th>
-                                <th class="px-4 py-3">Peran</th>
-                                <th class="px-4 py-3">Cabang Tugas</th>
-                                <th class="px-4 py-3">UID NFC</th>
+                                <th class="px-5 py-3">Name &amp; Account</th>
+                                <th class="px-4 py-3">Role</th>
+                                <th class="px-4 py-3">Assigned Branch</th>
+                                <th class="px-4 py-3">NFC UID</th>
                                 <th class="px-4 py-3 text-center">Status</th>
-                                <th class="px-5 py-3 text-right">Aksi</th>
+                                <th class="px-5 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#F4F4F5]">
@@ -560,7 +567,7 @@
                                             <div class="text-xs text-[#71717A]">{{ $u['email'] ?? '-' }} · <span class="font-mono">{{ '@' . ($u['username'] ?? '-') }}</span></div>
                                         </td>
                                         <td class="px-4 py-3">
-                                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize {{ $roleBadge }}">{{ $role }}</span>
+                                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $roleBadge }}">{{ $fmtRole($role) }}</span>
                                         </td>
                                         <td class="px-4 py-3 text-xs text-[#52525B]">
                                             {{ !empty($u['assigned_id_lokasi']) ? ($locations[$u['assigned_id_lokasi']]['nama_lokasi'] ?? $u['assigned_id_lokasi']) : '-' }}
@@ -570,9 +577,9 @@
                                         </td>
                                         <td class="px-4 py-3 text-center">
                                             @if(!empty($u['status_aktif']))
-                                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0FDF4] text-[#15803D]">Aktif</span>
+                                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0FDF4] text-[#15803D]">Active</span>
                                             @else
-                                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#B91C1C]">Nonaktif</span>
+                                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#B91C1C]">Inactive</span>
                                             @endif
                                         </td>
                                         <td class="px-5 py-3 text-right">
@@ -592,7 +599,7 @@
 
             <div class="xl:col-span-4 rounded-xl bg-white border border-[#E4E4E7] p-5 space-y-4">
                 <div class="flex items-center justify-between">
-                    <h2 id="user-form-title" class="text-base font-bold text-[#18181B]">Tambah Pengguna</h2>
+                    <h2 id="user-form-title" class="text-base font-bold text-[#18181B]">Add User</h2>
                     <button type="button" onclick="resetUserForm()" class="text-xs font-semibold text-[#71717A] hover:text-[#18181B] cursor-pointer">Reset</button>
                 </div>
 
@@ -600,7 +607,7 @@
                     @csrf
                     <input type="hidden" name="id_user" id="u_id_user">
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Nama Lengkap</label>
+                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Full Name</label>
                         <input type="text" name="nama_lengkap" id="u_nama" required class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 text-sm">
                     </div>
                     <div class="grid grid-cols-2 gap-2.5">
@@ -609,9 +616,9 @@
                             <input type="text" name="username" id="u_username" required class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 font-mono text-xs">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Peran</label>
+                            <label class="block text-xs font-semibold text-[#52525B] mb-1">Role</label>
                             <select name="role" id="u_role" required class="w-full h-9 rounded-lg border border-[#D4D4D8] px-2 text-xs font-semibold bg-white">
-                                <option value="petugas">Petugas</option>
+                                <option value="petugas">Staff</option>
                                 <option value="admin">Admin</option>
                                 <option value="owner">Owner</option>
                                 <option value="member">Member</option>
@@ -623,13 +630,13 @@
                         <input type="email" name="email" id="u_email" required class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Kata Sandi <span class="font-normal text-[#71717A]">(kosongkan jika tidak ubah)</span></label>
-                        <input type="password" name="password" id="u_password" class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 text-sm" placeholder="Minimal 6 karakter">
+                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Password <span class="font-normal text-[#71717A]">(leave blank to keep current)</span></label>
+                        <input type="password" name="password" id="u_password" class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 text-sm" placeholder="Minimum 6 characters">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Cabang Tugas (Petugas)</label>
+                        <label class="block text-xs font-semibold text-[#52525B] mb-1">Assigned Branch (Staff)</label>
                         <select name="assigned_id_lokasi" id="u_lokasi" class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 text-xs bg-white">
-                            <option value="">Tidak dikunci ke 1 mal</option>
+                            <option value="">All locations (unassigned)</option>
                             @foreach($locations as $lid => $loc)
                                 @if(is_array($loc))
                                     <option value="{{ $lid }}">{{ $loc['nama_lokasi'] ?? $lid }}</option>
@@ -638,17 +645,17 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">UID Kartu NFC</label>
-                        <input type="text" name="kartu_uid_nfc" id="u_nfc" placeholder="Opsional (khusus petugas)"
+                        <label class="block text-xs font-semibold text-[#52525B] mb-1">NFC Card UID</label>
+                        <input type="text" name="kartu_uid_nfc" id="u_nfc" placeholder="Optional (staff only)"
                                class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 font-mono text-xs uppercase">
                     </div>
                     <div class="flex items-center gap-2 pt-1">
                         <input type="hidden" name="status_aktif" value="0">
                         <input type="checkbox" name="status_aktif" id="u_aktif" value="1" checked class="w-4 h-4 accent-[#1B365D]">
-                        <label for="u_aktif" class="text-xs font-medium text-[#18181B]">Akun aktif</label>
+                        <label for="u_aktif" class="text-xs font-medium text-[#18181B]">Active account</label>
                     </div>
                     <button type="submit" class="w-full h-10 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-sm font-semibold cursor-pointer">
-                        Simpan Pengguna
+                        Save User
                     </button>
                 </form>
             </div>
@@ -656,45 +663,43 @@
     @endif
 </div>
 
-{{-- MODAL TAMBAH / EDIT LOKASI MAL --}}
 <div id="modal-lokasi" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-xl bg-white border border-[#E4E4E7] p-6 space-y-4 shadow-xl">
         <div class="flex items-center justify-between">
-            <h3 id="modal-lokasi-title" class="text-lg font-bold text-[#18181B]">Tambah Lokasi Mal</h3>
-            <button type="button" onclick="document.getElementById('modal-lokasi').classList.add('hidden')" class="text-[#71717A] hover:text-[#18181B] text-sm font-semibold cursor-pointer">Tutup</button>
+            <h3 id="modal-lokasi-title" class="text-lg font-bold text-[#18181B]">Add Location</h3>
+            <button type="button" onclick="document.getElementById('modal-lokasi').classList.add('hidden')" class="text-[#71717A] hover:text-[#18181B] text-sm font-semibold cursor-pointer">Close</button>
         </div>
         <form method="POST" action="{{ route('admin.master.lokasi') }}" class="space-y-3" id="form-lokasi">
             @csrf
             <div>
-                <label class="block text-xs font-semibold text-[#52525B] mb-1">Kode Lokasi (Opsional)</label>
-                <input type="text" name="id_lokasi" id="loc_id" placeholder="Otomatis jika dikosongkan" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm uppercase">
+                <label class="block text-xs font-semibold text-[#52525B] mb-1">Location Code (Optional)</label>
+                <input type="text" name="id_lokasi" id="loc_id" placeholder="Auto-generated if empty" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm uppercase">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-[#52525B] mb-1">Nama Lokasi Mal</label>
-                <input type="text" name="nama_lokasi" id="loc_nama" required placeholder="Nama mal atau cabang" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
+                <label class="block text-xs font-semibold text-[#52525B] mb-1">Location Name</label>
+                <input type="text" name="nama_lokasi" id="loc_nama" required placeholder="Mall or branch name" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-[#52525B] mb-1">Alamat</label>
-                <input type="text" name="alamat" id="loc_alamat" required placeholder="Alamat lengkap lokasi" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
+                <label class="block text-xs font-semibold text-[#52525B] mb-1">Address</label>
+                <input type="text" name="alamat" id="loc_alamat" required placeholder="Full location address" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-[#52525B] mb-1">Jeda Booking (menit)</label>
+                <label class="block text-xs font-semibold text-[#52525B] mb-1">Booking Buffer (minutes)</label>
                 <input type="number" name="buffer_booking_menit" id="loc_buffer" required min="10" max="120" value="30" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm">
             </div>
             <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="document.getElementById('modal-lokasi').classList.add('hidden')" class="h-10 px-4 rounded-lg border border-[#D4D4D8] text-xs font-semibold text-[#52525B] cursor-pointer">Batal</button>
-                <button type="submit" class="h-10 px-5 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold cursor-pointer">Simpan</button>
+                <button type="button" onclick="document.getElementById('modal-lokasi').classList.add('hidden')" class="h-10 px-4 rounded-lg border border-[#D4D4D8] text-xs font-semibold text-[#52525B] cursor-pointer">Cancel</button>
+                <button type="submit" class="h-10 px-5 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold cursor-pointer">Save</button>
             </div>
         </form>
     </div>
 </div>
 
-{{-- MODAL EDIT ZONA --}}
 <div id="modal-edit-zona" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-xl bg-white border border-[#E4E4E7] p-6 space-y-4 shadow-xl">
         <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-[#18181B]">Edit Zona</h3>
-            <button type="button" onclick="document.getElementById('modal-edit-zona').classList.add('hidden')" class="text-[#71717A] hover:text-[#18181B] text-sm font-semibold cursor-pointer">Tutup</button>
+            <h3 class="text-lg font-bold text-[#18181B]">Edit Zone</h3>
+            <button type="button" onclick="document.getElementById('modal-edit-zona').classList.add('hidden')" class="text-[#71717A] hover:text-[#18181B] text-sm font-semibold cursor-pointer">Close</button>
         </div>
         <form method="POST" id="form-edit-zona" action="" class="space-y-3">
             @csrf
@@ -710,16 +715,16 @@
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-[#52525B] mb-1">Nama Zona</label>
+                <label class="block text-xs font-semibold text-[#52525B] mb-1">Zone Name</label>
                 <input type="text" name="nama_zona" id="ez_nama" required class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 text-sm">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-[#52525B] mb-1">Prioritas Jarak Lobi</label>
+                <label class="block text-xs font-semibold text-[#52525B] mb-1">Lobby Distance Priority</label>
                 <input type="number" name="prioritas_jarak_lobby" id="ez_prio" required min="1" max="20" class="w-full h-10 rounded-lg border border-[#D4D4D8] px-3 font-mono text-sm">
             </div>
             <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="document.getElementById('modal-edit-zona').classList.add('hidden')" class="h-10 px-4 rounded-lg border border-[#D4D4D8] text-xs font-semibold text-[#52525B] cursor-pointer">Batal</button>
-                <button type="submit" class="h-10 px-5 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold cursor-pointer">Simpan</button>
+                <button type="button" onclick="document.getElementById('modal-edit-zona').classList.add('hidden')" class="h-10 px-4 rounded-lg border border-[#D4D4D8] text-xs font-semibold text-[#52525B] cursor-pointer">Cancel</button>
+                <button type="submit" class="h-10 px-5 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold cursor-pointer">Save</button>
             </div>
         </form>
     </div>
@@ -730,14 +735,14 @@ function openLokasiModal(loc) {
     const form = document.getElementById('form-lokasi');
     form.reset();
     if (loc) {
-        document.getElementById('modal-lokasi-title').textContent = 'Edit Lokasi Mal';
+        document.getElementById('modal-lokasi-title').textContent = 'Edit Location';
         document.getElementById('loc_id').value = loc.id_lokasi || '';
         document.getElementById('loc_id').readOnly = true;
         document.getElementById('loc_nama').value = loc.nama_lokasi || '';
         document.getElementById('loc_alamat').value = loc.alamat || '';
         document.getElementById('loc_buffer').value = loc.buffer_booking_menit || 30;
     } else {
-        document.getElementById('modal-lokasi-title').textContent = 'Tambah Lokasi Mal';
+        document.getElementById('modal-lokasi-title').textContent = 'Add Location';
         document.getElementById('loc_id').readOnly = false;
         document.getElementById('loc_buffer').value = 30;
     }
@@ -752,18 +757,18 @@ function openEditZonaModal(z) {
     document.getElementById('modal-edit-zona').classList.remove('hidden');
 }
 function fillVehicleForm(v) {
-    document.getElementById('veh-form-title').textContent = 'Edit Kendaraan';
+    document.getElementById('veh-form-title').textContent = 'Edit Vehicle';
     document.getElementById('v_plat').value = v.plat_formatted || v.plat_nomor_clean || '';
     document.getElementById('v_jenis').value = v.jenis_kendaraan || 'mobil';
     document.getElementById('v_warna').value = v.warna || '';
     document.getElementById('v_owner').value = v.id_owner_utama || '';
 }
 function resetVehicleForm() {
-    document.getElementById('veh-form-title').textContent = 'Tambah Kendaraan';
+    document.getElementById('veh-form-title').textContent = 'Add Vehicle';
     document.getElementById('veh-form').reset();
 }
 function fillUserForm(u) {
-    document.getElementById('user-form-title').textContent = 'Edit Pengguna';
+    document.getElementById('user-form-title').textContent = 'Edit User';
     document.getElementById('u_id_user').value = u.id_user || '';
     document.getElementById('u_nama').value = u.nama_lengkap || '';
     document.getElementById('u_username').value = u.username || '';
@@ -775,7 +780,7 @@ function fillUserForm(u) {
     document.getElementById('u_password').value = '';
 }
 function resetUserForm() {
-    document.getElementById('user-form-title').textContent = 'Tambah Pengguna';
+    document.getElementById('user-form-title').textContent = 'Add User';
     document.getElementById('user-form').reset();
     document.getElementById('u_id_user').value = '';
     document.getElementById('u_aktif').checked = true;

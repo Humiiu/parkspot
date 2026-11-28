@@ -26,7 +26,7 @@ class MasterDataService
 
         $this->firebase->set("master_lokasi/{$id}", $payload);
         $this->firebase->logActivity($id, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Menyimpan data lokasi mal {$payload['nama_lokasi']} ({$id})",
+            'pesan' => "Saved location {$payload['nama_lokasi']} ({$id})",
         ]);
 
         return ['success' => true, 'data' => $payload];
@@ -36,7 +36,7 @@ class MasterDataService
     {
         $this->firebase->update("master_lokasi/{$idLokasi}", ['status_aktif' => $statusAktif]);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => ($statusAktif ? 'Mengaktifkan' : 'Menonaktifkan') . " lokasi mal {$idLokasi}",
+            'pesan' => ($statusAktif ? 'Enabled' : 'Disabled') . " location {$idLokasi}",
         ]);
         return ['success' => true];
     }
@@ -47,6 +47,7 @@ class MasterDataService
         $jenis = strtolower($data['jenis_kendaraan']) === 'motor' ? 'motor' : 'mobil';
         $idTarif = $data['id_tarif'] ?? ('TRF_' . strtoupper($jenis));
         $statusAktif = isset($data['status_aktif']) ? (bool)$data['status_aktif'] : true;
+        $typeLabel = $jenis === 'motor' ? 'motorcycle' : 'car';
 
         // UJI-23: Cegah nonaktifkan tarif saat masih ada kendaraan jenis itu yang parkir/booking aktif
         if (!$statusAktif) {
@@ -60,7 +61,7 @@ class MasterDataService
                     return [
                         'success' => false,
                         'status' => 422,
-                        'message' => "Gagal menonaktifkan tarif {$jenis}: masih ada kendaraan {$jenis} yang parkir atau booking aktif di lokasi ini.",
+                        'message' => "Cannot disable {$typeLabel} rate while {$typeLabel}s are currently parked or booked at this location.",
                     ];
                 }
             }
@@ -78,7 +79,7 @@ class MasterDataService
 
         $this->firebase->set("master_tarif/{$idLokasi}/{$idTarif}", $payload);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Memperbarui tarif {$jenis} di {$idLokasi} (Rp " . number_format($payload['tarif_per_jam'], 0, ',', '.') . "/jam)",
+            'pesan' => "Updated {$typeLabel} rate at {$idLokasi} (Rp " . number_format($payload['tarif_per_jam'], 0, ',', '.') . "/hr)",
         ]);
 
         return ['success' => true, 'status' => 200, 'data' => $payload];
@@ -96,7 +97,7 @@ class MasterDataService
         ];
         $this->firebase->set("master_area_parkir/{$idLokasi}/{$idArea}", $payload);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Menambah area/lantai {$payload['nama_area']} di {$idLokasi}",
+            'pesan' => "Added area {$payload['nama_area']} at {$idLokasi}",
         ]);
         return ['success' => true, 'data' => $payload];
     }
@@ -105,12 +106,12 @@ class MasterDataService
     {
         $existing = $this->firebase->get("master_area_parkir/{$idLokasi}/{$idArea}");
         if (!is_array($existing)) {
-            return ['success' => false, 'status' => 404, 'message' => 'Area tidak ditemukan.'];
+            return ['success' => false, 'status' => 404, 'message' => 'Area not found.'];
         }
         $nama = trim($namaArea);
         $this->firebase->update("master_area_parkir/{$idLokasi}/{$idArea}", ['nama_area' => $nama]);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Mengubah nama area {$idArea} menjadi {$nama} di {$idLokasi}",
+            'pesan' => "Renamed area {$idArea} to {$nama} at {$idLokasi}",
         ]);
         return ['success' => true, 'status' => 200];
     }
@@ -128,14 +129,14 @@ class MasterDataService
             $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
             foreach ($slots as $s) {
                 if (is_array($s) && in_array($s['id_zona'] ?? '', $areaZoneIds, true) && ($s['status_lampu'] ?? 'hijau') !== 'hijau') {
-                    return ['success' => false, 'status' => 422, 'message' => 'Area tidak dapat dinonaktifkan karena masih ada slot terisi atau dibooking.'];
+                    return ['success' => false, 'status' => 422, 'message' => 'Cannot disable area while slots are still occupied or booked.'];
                 }
             }
         }
 
         $this->firebase->update("master_area_parkir/{$idLokasi}/{$idArea}", ['status_aktif' => $statusAktif]);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => ($statusAktif ? 'Mengaktifkan' : 'Menonaktifkan') . " area {$idArea} di {$idLokasi}",
+            'pesan' => ($statusAktif ? 'Enabled' : 'Disabled') . " area {$idArea} at {$idLokasi}",
         ]);
         return ['success' => true, 'status' => 200];
     }
@@ -144,7 +145,7 @@ class MasterDataService
     {
         $existing = $this->firebase->get("master_zona_parkir/{$idLokasi}/{$idZona}");
         if (!is_array($existing)) {
-            return ['success' => false, 'status' => 404, 'message' => 'Zona tidak ditemukan.'];
+            return ['success' => false, 'status' => 404, 'message' => 'Zone not found.'];
         }
         $update = [
             'nama_zona' => trim($data['nama_zona']),
@@ -153,7 +154,7 @@ class MasterDataService
         ];
         $this->firebase->update("master_zona_parkir/{$idLokasi}/{$idZona}", $update);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Memperbarui zona {$update['nama_zona']} ({$idZona}) di {$idLokasi}",
+            'pesan' => "Updated zone {$update['nama_zona']} ({$idZona}) at {$idLokasi}",
         ]);
         return ['success' => true, 'status' => 200];
     }
@@ -164,14 +165,14 @@ class MasterDataService
             $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
             foreach ($slots as $s) {
                 if (is_array($s) && ($s['id_zona'] ?? '') === $idZona && ($s['status_lampu'] ?? 'hijau') !== 'hijau') {
-                    return ['success' => false, 'status' => 422, 'message' => 'Zona tidak dapat dinonaktifkan karena masih ada slot terisi atau dibooking.'];
+                    return ['success' => false, 'status' => 422, 'message' => 'Cannot disable zone while slots are still occupied or booked.'];
                 }
             }
         }
 
         $this->firebase->update("master_zona_parkir/{$idLokasi}/{$idZona}", ['status_aktif' => $statusAktif]);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => ($statusAktif ? 'Mengaktifkan' : 'Menonaktifkan') . " zona {$idZona} di {$idLokasi}",
+            'pesan' => ($statusAktif ? 'Enabled' : 'Disabled') . " zone {$idZona} at {$idLokasi}",
         ]);
         return ['success' => true, 'status' => 200];
     }
@@ -187,7 +188,7 @@ class MasterDataService
     ): array {
         // Validasi keras Proposal Poin 4: MAKSIMAL 12 SLOT PER ZONA (Grid 2x6)
         if ($jumlahSlot < 1 || $jumlahSlot > 12) {
-            return ['success' => false, 'status' => 422, 'message' => 'Jumlah slot per zona dibatasi minimal 1 dan maksimal 12 slot (Grid 2×6).'];
+            return ['success' => false, 'status' => 422, 'message' => 'Slot count per zone must be between 1 and 12.'];
         }
 
         $idZona = 'ZONA_' . strtoupper(Str::random(4));
@@ -218,7 +219,7 @@ class MasterDataService
         }
 
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Menambah zona {$zonaData['nama_zona']} ({$jumlahSlot} slot, maks. 12) di {$idLokasi}",
+            'pesan' => "Added zone {$zonaData['nama_zona']} ({$jumlahSlot} slots) at {$idLokasi}",
         ]);
 
         return ['success' => true, 'status' => 201, 'data' => $zonaData];
@@ -238,13 +239,13 @@ class MasterDataService
         foreach ($users as $uid => $u) {
             if (!is_array($u) || $uid === $editingId) continue;
             if (strtolower($u['email'] ?? '') === $email) {
-                return ['success' => false, 'status' => 422, 'message' => 'Email sudah dipakai oleh akun lain.'];
+                return ['success' => false, 'status' => 422, 'message' => 'Email is already in use by another account.'];
             }
             if (strtolower($u['username'] ?? '') === $username) {
-                return ['success' => false, 'status' => 422, 'message' => 'Username sudah dipakai oleh akun lain.'];
+                return ['success' => false, 'status' => 422, 'message' => 'Username is already in use by another account.'];
             }
             if ($nfcUid !== '' && strtoupper($u['kartu_uid_nfc'] ?? '') === $nfcUid) {
-                return ['success' => false, 'status' => 422, 'message' => 'UID Kartu NFC sudah dipakai oleh petugas lain.'];
+                return ['success' => false, 'status' => 422, 'message' => 'NFC Card UID is already assigned to another staff member.'];
             }
         }
 
@@ -255,7 +256,7 @@ class MasterDataService
                 $shifts = $this->firebase->get("trx_shift_petugas/{$locTugas}") ?? [];
                 foreach ($shifts as $s) {
                     if (is_array($s) && ($s['id_petugas'] ?? '') === $editingId && ($s['status_shift'] ?? '') === 'aktif') {
-                        return ['success' => false, 'status' => 422, 'message' => 'Tidak dapat menonaktifkan petugas yang masih memiliki shift kasir aktif.'];
+                        return ['success' => false, 'status' => 422, 'message' => 'Cannot disable a staff member who currently has an active shift.'];
                     }
                 }
             }
@@ -289,7 +290,7 @@ class MasterDataService
         $this->firebase->set('idx_email/' . FirebaseService::emailIndexKey($email), $idUser);
 
         $this->firebase->logActivity($payload['assigned_id_lokasi'] ?: 'GLOBAL', $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => ($editingId ? 'Memperbarui' : 'Menambah') . " pengguna {$payload['nama_lengkap']} ({$payload['role']})",
+            'pesan' => ($editingId ? 'Updated' : 'Added') . " user {$payload['nama_lengkap']} ({$payload['role']})",
             'target_user' => $idUser,
         ]);
 
@@ -302,7 +303,7 @@ class MasterDataService
     {
         $clean = FirebaseService::normalizePlate($platNomor);
         if (strlen($clean) < 4) {
-            return ['success' => false, 'status' => 422, 'message' => 'Format pelat nomor tidak valid.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid license plate format.'];
         }
 
         $vehicle = $this->firebase->get("master_kendaraan/{$clean}");
@@ -317,17 +318,17 @@ class MasterDataService
         }
 
         if (in_array($idUser, $linkedUsers, true)) {
-            return ['success' => false, 'status' => 422, 'message' => 'Kendaraan ini sudah terhubung dengan akun Anda.'];
+            return ['success' => false, 'status' => 422, 'message' => 'This vehicle is already linked to your account.'];
         }
 
         if (is_array($vehicle) && !empty($vehicle['id_owner_utama'])) {
             // Pelat sudah punya pemilik -> wajib Kode Keluarga 6 digit & maksimal 2 akun (UJI-13)
             if (count($linkedUsers) >= 2) {
-                return ['success' => false, 'status' => 422, 'message' => 'Pelat nomor ini sudah mencapai batas maksimal 2 akun keluarga.'];
+                return ['success' => false, 'status' => 422, 'message' => 'This license plate has reached the maximum of 2 linked family accounts.'];
             }
             $expectedCode = strtoupper(trim((string)($vehicle['kode_keluarga'] ?? '')));
             if ($expectedCode === '' || strtoupper(trim((string)$kodeKeluargaInput)) !== $expectedCode) {
-                return ['success' => false, 'status' => 403, 'message' => 'Pelat nomor sudah terdaftar oleh akun lain. Masukkan Kode Keluarga 6 digit yang benar untuk bergabung.'];
+                return ['success' => false, 'status' => 403, 'message' => 'This plate is already registered. Enter the valid 6-character Family Code to join.'];
             }
 
             $ck = FirebaseService::userVehicleKey($idUser, $clean);
@@ -338,7 +339,7 @@ class MasterDataService
                 'status_aktif' => true,
             ]);
 
-            return ['success' => true, 'status' => 200, 'message' => 'Berhasil bergabung sebagai Anggota Keluarga untuk pelat ' . FirebaseService::formatPlate($clean) . '.', 'data' => $vehicle];
+            return ['success' => true, 'status' => 200, 'message' => 'Joined as a family member for plate ' . FirebaseService::formatPlate($clean) . '.', 'data' => $vehicle];
         }
 
         // Pendaftar pertama -> Owner Utama + terbitkan Kode Keluarga 6 karakter
@@ -360,7 +361,7 @@ class MasterDataService
             'status_aktif' => true,
         ]);
 
-        return ['success' => true, 'status' => 201, 'message' => "Kendaraan terdaftar. Kode Keluarga Anda: {$kodeKeluarga}", 'data' => $vehicleData];
+        return ['success' => true, 'status' => 201, 'message' => "Vehicle registered. Your Family Code: {$kodeKeluarga}", 'data' => $vehicleData];
     }
 
     /**
@@ -371,7 +372,7 @@ class MasterDataService
         $clean = FirebaseService::normalizePlate($platNomor);
         $vehicle = $this->firebase->get("master_kendaraan/{$clean}");
         if (!is_array($vehicle)) {
-            return ['success' => false, 'status' => 404, 'message' => 'Pelat nomor tidak ditemukan pada data kendaraan.'];
+            return ['success' => false, 'status' => 404, 'message' => 'License plate not found.'];
         }
 
         // Nonaktifkan seluruh relasi kepemilikan lama pada master_user_kendaraan
@@ -389,11 +390,11 @@ class MasterDataService
         ]);
 
         $this->firebase->logActivity($idLokasi ?: 'GLOBAL', $actor['id_user'] ?? 'ADMIN', 'RESET_PLAT', [
-            'pesan' => "Mencabut & mereset klaim kepemilikan pelat " . FirebaseService::formatPlate($clean) . " setelah verifikasi STNK asli",
+            'pesan' => "Reset ownership for plate " . FirebaseService::formatPlate($clean),
             'plat_nomor_clean' => $clean,
         ]);
 
-        return ['success' => true, 'status' => 200, 'message' => 'Kepemilikan pelat ' . FirebaseService::formatPlate($clean) . ' berhasil dicabut dan direset.'];
+        return ['success' => true, 'status' => 200, 'message' => 'Ownership reset for plate ' . FirebaseService::formatPlate($clean) . '.'];
     }
 
     /**
@@ -403,7 +404,7 @@ class MasterDataService
     {
         $clean = FirebaseService::normalizePlate((string)($data['plat_nomor'] ?? ''));
         if (strlen($clean) < 4) {
-            return ['success' => false, 'status' => 422, 'message' => 'Format pelat nomor tidak valid (minimal 4 karakter).'];
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid license plate format (minimum 4 characters).'];
         }
 
         $existing = $this->firebase->get("master_kendaraan/{$clean}");
@@ -439,15 +440,16 @@ class MasterDataService
             ]);
         }
 
+        $typeLabel = $jenis === 'motor' ? 'motorcycle' : 'car';
         $this->firebase->logActivity($idLokasi ?: 'GLOBAL', $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => ($isEdit ? 'Memperbarui' : 'Menambah') . ' data kendaraan ' . FirebaseService::formatPlate($clean) . " ({$jenis})",
+            'pesan' => ($isEdit ? 'Updated' : 'Added') . ' vehicle ' . FirebaseService::formatPlate($clean) . " ({$typeLabel})",
             'plat_nomor_clean' => $clean,
         ]);
 
         return [
             'success' => true,
             'status' => 200,
-            'message' => ($isEdit ? 'Data kendaraan berhasil diperbarui.' : 'Data kendaraan berhasil ditambahkan.'),
+            'message' => ($isEdit ? 'Vehicle updated.' : 'Vehicle added.'),
             'data' => $payload,
         ];
     }
@@ -460,7 +462,7 @@ class MasterDataService
         $clean = FirebaseService::normalizePlate($platNomor);
         $activeIdx = $this->firebase->get("idx_active_plate/{$clean}");
         if (is_array($activeIdx) && in_array($activeIdx['status'] ?? '', ['parkir', 'booked'], true)) {
-            return ['success' => false, 'status' => 422, 'message' => 'Kendaraan sedang parkir atau memiliki booking aktif sehingga tidak dapat dihapus.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Cannot delete a vehicle that is currently parked or booked.'];
         }
 
         $relasiAll = $this->firebase->get('master_user_kendaraan') ?? [];
@@ -472,11 +474,11 @@ class MasterDataService
         $this->firebase->delete("master_kendaraan/{$clean}");
 
         $this->firebase->logActivity($idLokasi ?: 'GLOBAL', $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => 'Menghapus data kendaraan ' . FirebaseService::formatPlate($clean),
+            'pesan' => 'Deleted vehicle ' . FirebaseService::formatPlate($clean),
             'plat_nomor_clean' => $clean,
         ]);
 
-        return ['success' => true, 'status' => 200, 'message' => 'Data kendaraan ' . FirebaseService::formatPlate($clean) . ' berhasil dihapus.'];
+        return ['success' => true, 'status' => 200, 'message' => 'Vehicle ' . FirebaseService::formatPlate($clean) . ' deleted.'];
     }
 
     // ===================== 6. MASTER JADWAL SHIFT (Admin & Owner) =====================
@@ -504,7 +506,7 @@ class MasterDataService
                 return [
                     'success' => false,
                     'status' => 422,
-                    'message' => "Jadwal bentrok: petugas ini sudah terjadwal pada {$tanggal} ({$jdw['nama_shift']} {$exStart}–{$exEnd}).",
+                    'message' => "Schedule conflict: this staff member is already scheduled on {$tanggal} ({$exStart}–{$exEnd}).",
                 ];
             }
         }
@@ -520,9 +522,10 @@ class MasterDataService
             'status_aktif' => true,
         ];
 
+        $shiftLabel = $namaShift === 'Shift 2 Siang' ? 'Afternoon Shift' : 'Morning Shift';
         $this->firebase->set("master_jadwal_shift/{$idLokasi}/{$idJadwal}", $payload);
         $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
-            'pesan' => "Menyusun jadwal {$namaShift} ({$jamMulai}-{$jamSelesai}) tgl {$payload['tanggal_tugas']} untuk {$payload['id_petugas']}",
+            'pesan' => "Scheduled {$shiftLabel} ({$jamMulai}-{$jamSelesai}) on {$payload['tanggal_tugas']} for {$payload['id_petugas']}",
         ]);
 
         return ['success' => true, 'status' => 201, 'data' => $payload];

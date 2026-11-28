@@ -32,8 +32,8 @@ class AuthWebController extends Controller
             'identifier' => 'required|string',
             'password' => 'required|string',
         ], [
-            'identifier.required' => 'Email atau username wajib diisi.',
-            'password.required' => 'Kata sandi wajib diisi.',
+            'identifier.required' => 'Email or username is required.',
+            'password.required' => 'Password is required.',
         ]);
 
         $res = $this->auth->attemptLogin($validated['identifier'], $validated['password']);
@@ -43,7 +43,7 @@ class AuthWebController extends Controller
 
         $user = $res['user'];
         if (($user['role'] ?? '') === 'member') {
-            return back()->with('error', 'Akun Member digunakan melalui aplikasi Mobile ParkSpot (Flutter).');
+            return back()->with('error', 'Member accounts can only sign in through the ParkSpot Mobile app.');
         }
 
         session(['parkspot_user' => $user]);
@@ -64,7 +64,7 @@ class AuthWebController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('success', 'Anda telah keluar dari sesi login.');
+        return redirect()->route('login')->with('success', 'You have been signed out.');
     }
 
     protected function redirectByRole(array $user): RedirectResponse

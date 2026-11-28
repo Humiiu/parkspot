@@ -84,7 +84,7 @@ class ParkingService
                 }
 
                 $this->firebase->logActivity($idLokasi, 'SYSTEM', 'BOOKING_CANCEL', [
-                    'pesan' => "Booking {$idParkir} (" . FirebaseService::formatPlate($plat) . " · {$slotId}) batal otomatis karena tidak hadir >15 menit",
+                    'pesan' => "Booking {$idParkir} (" . FirebaseService::formatPlate($plat) . " · {$slotId}) auto-cancelled (no-show >15 min)",
                     'id_parkir' => $idParkir,
                 ]);
                 $cancelled++;
@@ -254,7 +254,7 @@ class ParkingService
     ): array {
         // UJI-16: Kunci cabang tugas petugas
         if (($petugasUser['role'] ?? '') === 'petugas' && ($petugasUser['assigned_id_lokasi'] ?? '') !== $idLokasi) {
-            return ['success' => false, 'status' => 403, 'message' => 'Petugas hanya diizinkan memproses transaksi pada cabang tugasnya.'];
+            return ['success' => false, 'status' => 403, 'message' => 'Staff can only process transactions at their assigned location.'];
         }
 
         $this->syncLocationState($idLokasi, true);
@@ -305,14 +305,14 @@ class ParkingService
                 ) ?? $this->findNearestAvailableSlot($idLokasi, $activeBooking['jenis_kendaraan'] ?? 'mobil');
 
                 if (!$replacement) {
-                    return ['success' => false, 'status' => 409, 'message' => 'Slot booking masih terisi overstay dan seluruh slot pengganti sedang penuh!'];
+                    return ['success' => false, 'status' => 409, 'message' => 'Booked slot is still occupied (overstay) and no replacement slots are available.'];
                 }
 
                 $relocatedFrom = $slotId;
                 $slotId = $replacement['id_slot'];
 
                 $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'RELOCATE_OVERSTAY', [
-                    'pesan' => "Booking " . FirebaseService::formatPlate($platBooking) . " dipindah otomatis dari Slot {$relocatedFrom} ke {$slotId} tanpa biaya tambahan",
+                    'pesan' => "Relocated booking " . FirebaseService::formatPlate($platBooking) . " from Slot {$relocatedFrom} to {$slotId} at no extra charge",
                     'id_parkir' => $idParkir,
                     'slot_awal' => $relocatedFrom,
                     'slot_baru' => $slotId,
@@ -341,7 +341,7 @@ class ParkingService
             ]);
 
             $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_IN', [
-                'pesan' => "Member booking " . FirebaseService::formatPlate($platBooking) . " masuk ke Slot {$slotId}" . ($relocatedFrom ? " (Relokasi dari {$relocatedFrom})" : ''),
+                'pesan' => "Member booking " . FirebaseService::formatPlate($platBooking) . " checked in to Slot {$slotId}" . ($relocatedFrom ? " (Relocated from {$relocatedFrom})" : ''),
                 'id_parkir' => $idParkir,
             ]);
 
@@ -351,27 +351,27 @@ class ParkingService
                 'is_booking' => true,
                 'relocated_from' => $relocatedFrom,
                 'message' => $relocatedFrom
-                    ? "Booking terverifikasi! Slot {$relocatedFrom} overstay — dialihkan otomatis ke Slot {$slotId}."
-                    : "Booking Member terverifikasi. Masuk ke Slot {$slotId}.",
+                    ? "Booking verified. Slot {$relocatedFrom} was overstay — relocated to Slot {$slotId}."
+                    : "Member booking verified. Assigned to Slot {$slotId}.",
                 'data' => array_merge($activeBooking, $updateTrx),
             ];
         }
 
         // JALUR B: KENDARAAN TAMU / REGULER
         if (strlen($cleanPlate) < 4) {
-            return ['success' => false, 'status' => 422, 'message' => 'Format pelat nomor tidak valid.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid license plate format.'];
         }
 
         // Cek apakah pelat sudah parkir aktif di mal mana pun
         $activeIdx = $this->firebase->get("idx_active_plate/{$cleanPlate}");
         if (is_array($activeIdx) && ($activeIdx['status'] ?? '') === 'parkir') {
-            return ['success' => false, 'status' => 409, 'message' => 'Pelat nomor ' . FirebaseService::formatPlate($cleanPlate) . ' tercatat masih parkir aktif di dalam sistem!'];
+            return ['success' => false, 'status' => 409, 'message' => 'Plate ' . FirebaseService::formatPlate($cleanPlate) . ' is already parked inside.'];
         }
 
         // UJI-07: Cari slot hijau terdekat
         $slot = $this->findNearestAvailableSlot($idLokasi, $jenisKendaraan);
         if (!$slot) {
-            return ['success' => false, 'status' => 409, 'message' => 'Parkir penuh! Tidak ada slot kosong tersedia saat ini.'];
+            return ['success' => false, 'status' => 409, 'message' => 'Parking full. No available slots right now.'];
         }
 
         $slotId = $slot['id_slot'];
@@ -431,8 +431,9 @@ class ParkingService
             'status' => 'parkir',
         ]);
 
+        $typeLabel = $trxData['jenis_kendaraan'] === 'motor' ? 'motorcycle' : 'car';
         $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_IN', [
-            'pesan' => "Kendaraan " . FirebaseService::formatPlate($cleanPlate) . " ({$trxData['jenis_kendaraan']}) masuk ke Slot {$slotId}",
+            'pesan' => "Vehicle " . FirebaseService::formatPlate($cleanPlate) . " ({$typeLabel}) checked in to Slot {$slotId}",
             'id_parkir' => $idParkir,
         ]);
 
@@ -440,7 +441,7 @@ class ParkingService
             'success' => true,
             'status' => 201,
             'is_booking' => false,
-            'message' => "Kendaraan masuk ke Slot {$slotId} ({$slot['nama_zona']}).",
+            'message' => "Vehicle checked in to Slot {$slotId} ({$slot['nama_zona']}).",
             'data' => array_merge($trxData, ['nama_zona' => $slot['nama_zona'] ?? '']),
         ];
     }
@@ -557,18 +558,18 @@ class ParkingService
         string $idShiftKeluar
     ): array {
         if (($petugasUser['role'] ?? '') === 'petugas' && ($petugasUser['assigned_id_lokasi'] ?? '') !== $idLokasi) {
-            return ['success' => false, 'status' => 403, 'message' => 'Petugas hanya diizinkan memproses gerbang keluar pada cabang tugasnya.'];
+            return ['success' => false, 'status' => 403, 'message' => 'Staff can only process check-outs at their assigned location.'];
         }
 
         $trx = $this->findActiveParking($idLokasi, $queryTiketAtauPelat);
         if (!$trx) {
-            return ['success' => false, 'status' => 404, 'message' => 'Data parkir aktif tidak ditemukan untuk QR/pelat tersebut.'];
+            return ['success' => false, 'status' => 404, 'message' => 'No active parking record found for that QR or plate.'];
         }
         if (($trx['status_parkir'] ?? '') === 'selesai') {
-            return ['success' => false, 'status' => 409, 'message' => 'Tiket ini sudah selesai keluar sebelumnya.', 'data' => $trx];
+            return ['success' => false, 'status' => 409, 'message' => 'This ticket has already checked out.', 'data' => $trx];
         }
         if (($trx['status_parkir'] ?? '') !== 'parkir') {
-            return ['success' => false, 'status' => 422, 'message' => 'Status kendaraan belum masuk parkir.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Vehicle has not checked in yet.'];
         }
 
         $idParkir = $trx['id_parkir'];
@@ -627,9 +628,14 @@ class ParkingService
         // 4. Catat ke shift keluar (transaksi lintas shift diikat ke id_shift_keluar)
         $this->shiftService->recordGateOutToShift($idLokasi, $idShiftKeluar, $tunaiMasukShift, $qrisMasukShift);
 
-        // 5. Catat log audit
+        $methodLabel = match ($metodeAkhir) {
+            'tunai' => 'cash',
+            'qris' => 'QRIS',
+            'qris+tunai' => 'QRIS + cash',
+            default => $metodeAkhir,
+        };
         $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_OUT', [
-            'pesan' => "Kendaraan " . FirebaseService::formatPlate($platClean) . " keluar dari Slot {$slotId} · Total Rp " . number_format($bill['biaya_total'], 0, ',', '.') . " ({$metodeAkhir})",
+            'pesan' => "Vehicle " . FirebaseService::formatPlate($platClean) . " checked out from Slot {$slotId} · Total Rp " . number_format($bill['biaya_total'], 0, ',', '.') . " ({$methodLabel})",
             'id_parkir' => $idParkir,
             'biaya_total' => $bill['biaya_total'],
         ]);
@@ -637,7 +643,7 @@ class ParkingService
         return [
             'success' => true,
             'status' => 200,
-            'message' => 'Transaksi keluar lunas. Palang dibuka dan slot kembali hijau.',
+            'message' => 'Check-out complete. Gate opened and slot is now available.',
             'data' => array_merge($trx, $updateTrx),
             'bill' => $bill,
         ];
@@ -659,13 +665,13 @@ class ParkingService
 
         $cleanPlate = FirebaseService::normalizePlate($platNomor);
         if (strlen($cleanPlate) < 4) {
-            return ['success' => false, 'status' => 422, 'message' => 'Pelat nomor tidak valid.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid license plate.'];
         }
 
         // Cek apakah pelat sedang parkir atau dibooking
         $activePlate = $this->firebase->get("idx_active_plate/{$cleanPlate}");
         if (is_array($activePlate) && in_array($activePlate['status'] ?? '', ['parkir', 'booked'], true)) {
-            return ['success' => false, 'status' => 409, 'message' => 'Pelat nomor ini sedang parkir atau sudah memiliki booking aktif.'];
+            return ['success' => false, 'status' => 409, 'message' => 'This license plate is already parked or has an active booking.'];
         }
 
         // UJI-20: Maksimal 1 booking aktif per akun member
@@ -674,7 +680,7 @@ class ParkingService
             $locTrx = $this->firebase->get("trx_parkir/{$locKey}") ?? [];
             foreach ($locTrx as $t) {
                 if (is_array($t) && ($t['id_user'] ?? '') === $idUser && ($t['status_parkir'] ?? '') === 'booked') {
-                    return ['success' => false, 'status' => 409, 'message' => 'Anda masih memiliki 1 booking aktif. Selesaikan atau batalkan booking tersebut terlebih dahulu.'];
+                    return ['success' => false, 'status' => 409, 'message' => 'You already have an active booking. Complete or cancel it before creating another.'];
                 }
             }
         }
@@ -692,15 +698,15 @@ class ParkingService
         if ($slotId) {
             $slotData = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$slotId}");
             if (!is_array($slotData) || empty($slotData['status_aktif'])) {
-                return ['success' => false, 'status' => 404, 'message' => "Slot {$slotId} tidak ditemukan."];
+                return ['success' => false, 'status' => 404, 'message' => "Slot {$slotId} not found."];
             }
             if ($this->hasScheduleConflict($slotId, $start, $bufferEnd, $transactions)) {
-                return ['success' => false, 'status' => 409, 'message' => "Slot {$slotId} bentrok dengan jadwal lain (termasuk jeda pengaman {$bufferMenit} menit)."];
+                return ['success' => false, 'status' => 409, 'message' => "Slot {$slotId} conflicts with another schedule (including the {$bufferMenit}-minute buffer)."];
             }
         } else {
             $nearest = $this->findNearestAvailableSlot($idLokasi, $jenisKendaraan, $start, $bufferEnd);
             if (!$nearest) {
-                return ['success' => false, 'status' => 409, 'message' => 'Tidak ada slot kosong yang tersedia pada jadwal tersebut.'];
+                return ['success' => false, 'status' => 409, 'message' => 'No available slots for the selected time window.'];
             }
             $slotId = $nearest['id_slot'];
         }
@@ -756,14 +762,14 @@ class ParkingService
         }
 
         $this->firebase->logActivity($idLokasi, $idUser, 'BOOKING_CREATE', [
-            'pesan' => "Booking slot {$slotId} oleh {$idUser} (" . FirebaseService::formatPlate($cleanPlate) . ") untuk {$start->format('H:i')}–{$end->format('H:i')} (+{$bufferMenit}m buffer)",
+            'pesan' => "Booked slot {$slotId} for " . FirebaseService::formatPlate($cleanPlate) . " ({$start->format('H:i')}–{$end->format('H:i')}, +{$bufferMenit}m buffer)",
             'id_parkir' => $idParkir,
         ]);
 
         return [
             'success' => true,
             'status' => 201,
-            'message' => "Slot {$slotId} berhasil di-booking dengan jeda pengaman {$bufferMenit} menit.",
+            'message' => "Slot {$slotId} booked with a {$bufferMenit}-minute buffer.",
             'data' => $bookingData,
         ];
     }
@@ -775,7 +781,7 @@ class ParkingService
     {
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
         if (!is_array($trx)) {
-            return ['success' => false, 'status' => 404, 'message' => 'Transaksi tidak ditemukan.'];
+            return ['success' => false, 'status' => 404, 'message' => 'Transaction not found.'];
         }
 
         $now = Carbon::now('Asia/Jakarta');
@@ -791,7 +797,7 @@ class ParkingService
         $this->firebase->update("trx_parkir/{$idLokasi}/{$idParkir}", $update);
 
         $this->firebase->logActivity($idLokasi, $trx['id_user'] ?: 'GUEST', 'QRIS_PAID', [
-            'pesan' => "Pembayaran QRIS lunas Rp " . number_format($nominalDibayar, 0, ',', '.') . " untuk {$idParkir}",
+            'pesan' => "QRIS payment confirmed: Rp " . number_format($nominalDibayar, 0, ',', '.') . " for {$idParkir}",
             'id_parkir' => $idParkir,
         ]);
 
@@ -799,7 +805,7 @@ class ParkingService
     }
 
     /**
-     * Tambah reprint_count untuk struk cetak ulang (UJI-15: harga snapshot tetap, otomatis cap [CETAK ULANG]).
+     * Tambah reprint_count untuk struk cetak ulang (UJI-15: harga snapshot tetap, otomatis cap [REPRINT]).
      */
     public function incrementReprint(string $idLokasi, string $idParkir, ?string $idUser = null): ?array
     {
@@ -810,7 +816,7 @@ class ParkingService
         $this->firebase->update("trx_parkir/{$idLokasi}/{$idParkir}", ['reprint_count' => $count]);
 
         $this->firebase->logActivity($idLokasi, $idUser ?? 'PETUGAS', 'REPRINT_RECEIPT', [
-            'pesan' => "Cetak ulang ke-{$count} {$idParkir} (" . FirebaseService::formatPlate($trx['plat_nomor_clean'] ?? '') . ") — Cap [CETAK ULANG]",
+            'pesan' => "Reprinted receipt #{$count} for {$idParkir} (" . FirebaseService::formatPlate($trx['plat_nomor_clean'] ?? '') . ")",
             'id_parkir' => $idParkir,
         ]);
 

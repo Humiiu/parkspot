@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,23 +16,23 @@
     @php
         $user = $user ?? session('parkspot_user', []);
         $role = $user['role'] ?? '';
-        $nama = $user['nama_lengkap'] ?? 'Pengguna';
+        $nama = $user['nama_lengkap'] ?? 'User';
         $inisial = collect(explode(' ', trim($nama)))->filter()->map(fn($w) => strtoupper($w[0]))->take(2)->implode('') ?: 'PS';
         $navItems = match ($role) {
             'petugas' => [
-                ['label' => 'Gerbang', 'route' => 'pos.gate_in', 'active' => request()->routeIs('pos.gate_in', 'pos.gate_out')],
-                ['label' => 'Denah', 'route' => 'pos.denah', 'active' => request()->routeIs('pos.denah')],
-                ['label' => 'Tutup Shift', 'route' => 'pos.close_shift', 'active' => request()->routeIs('pos.close_shift')],
+                ['label' => 'Gate POS', 'route' => 'pos.gate_in', 'active' => request()->routeIs('pos.gate_in', 'pos.gate_out')],
+                ['label' => 'Parking Map', 'route' => 'pos.denah', 'active' => request()->routeIs('pos.denah')],
+                ['label' => 'Close Shift', 'route' => 'pos.close_shift', 'active' => request()->routeIs('pos.close_shift')],
             ],
             'admin' => [
-                ['label' => 'Denah', 'route' => 'admin.denah', 'active' => request()->routeIs('admin.denah')],
-                ['label' => 'Master', 'route' => 'admin.master', 'active' => request()->routeIs('admin.master*')],
-                ['label' => 'Shift', 'route' => 'admin.shift', 'active' => request()->routeIs('admin.shift*')],
-                ['label' => 'Log', 'route' => 'admin.logs', 'active' => request()->routeIs('admin.logs')],
+                ['label' => 'Parking Map', 'route' => 'admin.denah', 'active' => request()->routeIs('admin.denah')],
+                ['label' => 'Master Data', 'route' => 'admin.master', 'active' => request()->routeIs('admin.master*')],
+                ['label' => 'Shifts', 'route' => 'admin.shift', 'active' => request()->routeIs('admin.shift*')],
+                ['label' => 'Activity Log', 'route' => 'admin.logs', 'active' => request()->routeIs('admin.logs')],
             ],
             'owner' => [
-                ['label' => 'Rekap', 'route' => 'owner.rekap', 'active' => request()->routeIs('owner.rekap*')],
-                ['label' => 'Shift', 'route' => 'owner.shift', 'active' => request()->routeIs('owner.shift*')],
+                ['label' => 'Reports', 'route' => 'owner.rekap', 'active' => request()->routeIs('owner.rekap*')],
+                ['label' => 'Shifts', 'route' => 'owner.shift', 'active' => request()->routeIs('owner.shift*')],
             ],
             default => [],
         };
@@ -73,7 +73,7 @@
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit" class="text-sm font-medium text-[#52525B] hover:text-[#18181B] px-2 py-2 cursor-pointer">
-                        Keluar
+                        Sign Out
                     </button>
                 </form>
             @endif
@@ -86,13 +86,13 @@
             @if(session('success'))
                 <div class="rounded-lg border border-[#4ADE80] bg-[#F0FDF4] px-4 py-3 text-sm font-medium text-[#15803D] flex items-center justify-between">
                     <span>{{ session('success') }}</span>
-                    <button onclick="this.parentElement.remove()" class="text-xs underline ml-4 cursor-pointer">Tutup</button>
+                    <button onclick="this.parentElement.remove()" class="text-xs underline ml-4 cursor-pointer">Dismiss</button>
                 </div>
             @endif
             @if(session('error'))
                 <div class="rounded-lg border-l-4 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#991B1B] flex items-center justify-between">
                     <span>{{ session('error') }}</span>
-                    <button onclick="this.parentElement.remove()" class="text-xs underline ml-4 cursor-pointer">Tutup</button>
+                    <button onclick="this.parentElement.remove()" class="text-xs underline ml-4 cursor-pointer">Dismiss</button>
                 </div>
             @endif
             @if($errors->any())

@@ -72,24 +72,24 @@ class ShiftService
     ): array {
         $user = $this->firebase->get("master_user/{$idPetugas}");
         if (!$user || empty($user['status_aktif']) || ($user['role'] ?? '') !== 'petugas') {
-            return ['success' => false, 'status' => 403, 'message' => 'Akun petugas tidak valid atau nonaktif.'];
+            return ['success' => false, 'status' => 403, 'message' => 'Staff account is invalid or inactive.'];
         }
 
         // Validasi cabang tugas petugas
         if (($user['assigned_id_lokasi'] ?? '') !== $idLokasi) {
-            return ['success' => false, 'status' => 403, 'message' => 'Anda tidak bertugas pada lokasi mal ini.'];
+            return ['success' => false, 'status' => 403, 'message' => 'You are not assigned to this location.'];
         }
 
         // Cek apakah sudah ada shift aktif
         $existing = $this->getActiveShiftForPetugas($idLokasi, $idPetugas);
         if ($existing) {
-            return ['success' => true, 'status' => 200, 'message' => 'Shift sudah aktif.', 'shift' => $existing];
+            return ['success' => true, 'status' => 200, 'message' => 'Shift is already active.', 'shift' => $existing];
         }
 
         // Validasi jadwal shift hari ini (UJI-14)
         $jadwal = $this->getTodayScheduleForPetugas($idLokasi, $idPetugas);
         if (!$jadwal) {
-            return ['success' => false, 'status' => 422, 'message' => 'Tidak sesuai jadwal shift. Anda belum dijadwalkan bertugas hari ini.'];
+            return ['success' => false, 'status' => 422, 'message' => 'No shift scheduled for your account today.'];
         }
 
         $metode = strtolower(trim($metodeAbsen));
@@ -99,23 +99,23 @@ class ShiftService
             $expectedUid = strtoupper(trim((string)($user['kartu_uid_nfc'] ?? '')));
             $inputUid = strtoupper(trim((string)$nfcUid));
             if ($expectedUid === '' || $inputUid === '' || $inputUid !== $expectedUid) {
-                return ['success' => false, 'status' => 401, 'message' => 'Kartu NFC tidak cocok dengan akun petugas ini.'];
+                return ['success' => false, 'status' => 401, 'message' => 'NFC card does not match this staff account.'];
             }
         } elseif ($metode === 'password_darurat') {
             // 3 Pengaman Anti-Abuse (UJI-18)
             if (!$isPosDevice) {
-                return ['success' => false, 'status' => 403, 'message' => 'Absensi password darurat hanya diizinkan dari perangkat komputer Pos Kasir terdaftar.'];
+                return ['success' => false, 'status' => 403, 'message' => 'Emergency password check-in is only allowed from a registered POS terminal.'];
             }
             if ($alasan === '' || strlen($alasan) < 5) {
-                return ['success' => false, 'status' => 422, 'message' => 'Alasan darurat wajib diisi (minimal 5 karakter).'];
+                return ['success' => false, 'status' => 422, 'message' => 'Emergency reason is required (minimum 5 characters).'];
             }
             $storedHash = $user['password_hash'] ?? '';
             $validPass = ($storedHash !== '' && Hash::check((string)$password, $storedHash)) || ((string)$password === $storedHash);
             if (!$validPass) {
-                return ['success' => false, 'status' => 401, 'message' => 'Password akun petugas salah.'];
+                return ['success' => false, 'status' => 401, 'message' => 'Incorrect staff password.'];
             }
         } else {
-            return ['success' => false, 'status' => 422, 'message' => 'Metode absensi tidak dikenali. Gunakan NFC HP atau Password Darurat.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid check-in method. Use NFC Card or Emergency Password.'];
         }
 
         $now = Carbon::now('Asia/Jakarta');
@@ -144,13 +144,14 @@ class ShiftService
 
         if ($metode === 'password_darurat') {
             $this->firebase->logActivity($idLokasi, $idPetugas, 'OPEN_SHIFT_EMERGENCY', [
-                'pesan' => "Buka shift tanpa NFC — Alasan: \"{$alasan}\"",
+                'pesan' => "Opened shift without NFC — Reason: \"{$alasan}\"",
                 'id_shift' => $idShift,
                 'nama_shift' => $jadwal['nama_shift'] ?? 'Shift',
             ]);
         } else {
+            $shiftLabel = ($jadwal['nama_shift'] ?? '') === 'Shift 2 Siang' ? 'Afternoon Shift' : 'Morning Shift';
             $this->firebase->logActivity($idLokasi, $idPetugas, 'OPEN_SHIFT', [
-                'pesan' => "Membuka {$jadwal['nama_shift']} ({$jadwal['jam_mulai']}-{$jadwal['jam_selesai']}) via NFC HP",
+                'pesan' => "Opened {$shiftLabel} ({$jadwal['jam_mulai']}-{$jadwal['jam_selesai']}) via NFC Card",
                 'id_shift' => $idShift,
             ]);
         }
@@ -158,7 +159,7 @@ class ShiftService
         return [
             'success' => true,
             'status' => 201,
-            'message' => 'Shift kasir berhasil dibuka.',
+            'message' => 'Shift opened successfully.',
             'shift' => $shiftData,
         ];
     }
@@ -178,10 +179,10 @@ class ShiftService
     ): array {
         $shift = $this->firebase->get("trx_shift_petugas/{$idLokasi}/{$idShift}");
         if (!$shift || ($shift['status_shift'] ?? '') !== 'aktif') {
-            return ['success' => false, 'status' => 404, 'message' => 'Shift aktif tidak ditemukan.'];
+            return ['success' => false, 'status' => 404, 'message' => 'Active shift not found.'];
         }
         if (($shift['id_petugas'] ?? '') !== $idPetugas) {
-            return ['success' => false, 'status' => 403, 'message' => 'Anda tidak berwenang menutup shift petugas lain.'];
+            return ['success' => false, 'status' => 403, 'message' => 'You are not allowed to close another staff member\'s shift.'];
         }
 
         $user = $this->firebase->get("master_user/{$idPetugas}");
@@ -189,16 +190,16 @@ class ShiftService
         if ($metode === 'nfc') {
             $expectedUid = strtoupper(trim((string)($user['kartu_uid_nfc'] ?? '')));
             if ($expectedUid === '' || strtoupper(trim((string)$nfcUid)) !== $expectedUid) {
-                return ['success' => false, 'status' => 401, 'message' => 'Kartu NFC tidak cocok untuk verifikasi tutup shift.'];
+                return ['success' => false, 'status' => 401, 'message' => 'NFC card does not match for shift closing verification.'];
             }
         } elseif ($metode === 'password_darurat') {
             $storedHash = $user['password_hash'] ?? '';
             $validPass = ($storedHash !== '' && Hash::check((string)$password, $storedHash)) || ((string)$password === $storedHash);
             if (!$validPass) {
-                return ['success' => false, 'status' => 401, 'message' => 'Password verifikasi tutup shift salah.'];
+                return ['success' => false, 'status' => 401, 'message' => 'Incorrect verification password.'];
             }
         } else {
-            return ['success' => false, 'status' => 422, 'message' => 'Metode verifikasi tutup shift tidak valid.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid closing verification method.'];
         }
 
         $tunaiSistem = (int)($shift['total_tunai_sistem'] ?? 0);
@@ -219,15 +220,15 @@ class ShiftService
 
         if ($selisih !== 0) {
             $this->firebase->logActivity($idLokasi, $idPetugas, 'DISCREPANCY_ALERT', [
-                'pesan' => "Tutup shift selisih Rp " . number_format($selisih, 0, ',', '.')
-                    . " (Sistem Rp " . number_format($tunaiSistem, 0, ',', '.')
-                    . ", Setor Rp " . number_format($uangFisikSetor, 0, ',', '.') . ")",
+                'pesan' => "Shift closed with cash variance of Rp " . number_format($selisih, 0, ',', '.')
+                    . " (Expected Rp " . number_format($tunaiSistem, 0, ',', '.')
+                    . ", Counted Rp " . number_format($uangFisikSetor, 0, ',', '.') . ")",
                 'id_shift' => $idShift,
                 'selisih_kas' => $selisih,
             ]);
         } else {
             $this->firebase->logActivity($idLokasi, $idPetugas, 'CLOSE_SHIFT', [
-                'pesan' => "Tutup shift klop — Setoran tunai Rp " . number_format($uangFisikSetor, 0, ',', '.'),
+                'pesan' => "Shift closed balanced — Cash deposit Rp " . number_format($uangFisikSetor, 0, ',', '.'),
                 'id_shift' => $idShift,
             ]);
         }
@@ -236,8 +237,8 @@ class ShiftService
             'success' => true,
             'status' => 200,
             'message' => $selisih === 0
-                ? 'Shift ditutup dengan setoran klop.'
-                : 'Shift ditutup dan ditandai untuk pemeriksaan selisih kas.',
+                ? 'Shift closed. Cash deposit balanced.'
+                : 'Shift closed and flagged for cash variance review.',
             'shift' => array_merge($shift, $update),
         ];
     }
@@ -254,15 +255,15 @@ class ShiftService
     ): array {
         $role = $actorUser['role'] ?? '';
         if (!in_array($role, ['admin', 'owner'], true)) {
-            return ['success' => false, 'status' => 403, 'message' => 'Hanya Admin atau Owner yang boleh melakukan Tutup Paksa Shift.'];
+            return ['success' => false, 'status' => 403, 'message' => 'Only Admin or Owner can force close a shift.'];
         }
         if (trim($alasanWajib) === '') {
-            return ['success' => false, 'status' => 422, 'message' => 'Alasan tutup paksa shift wajib diisi.'];
+            return ['success' => false, 'status' => 422, 'message' => 'Force close reason is required.'];
         }
 
         $shift = $this->firebase->get("trx_shift_petugas/{$idLokasi}/{$idShift}");
         if (!$shift || ($shift['status_shift'] ?? '') !== 'aktif') {
-            return ['success' => false, 'status' => 404, 'message' => 'Shift aktif tidak ditemukan.'];
+            return ['success' => false, 'status' => 404, 'message' => 'Active shift not found.'];
         }
 
         $tunaiSistem = (int)($shift['total_tunai_sistem'] ?? 0);
@@ -275,7 +276,7 @@ class ShiftService
             'metode_absen_tutup' => 'tutup_paksa',
             'uang_fisik_setor' => $setor,
             'selisih_kas' => $selisih,
-            'catatan_berita_acara' => '[TUTUP PAKSA oleh ' . ($actorUser['nama_lengkap'] ?? $role) . '] ' . trim($alasanWajib),
+            'catatan_berita_acara' => '[FORCE CLOSED by ' . ($actorUser['nama_lengkap'] ?? $role) . '] ' . trim($alasanWajib),
             'status_shift' => 'flag_selisih', // UJI-17: selalu ditandai merah untuk audit
         ];
 
@@ -285,7 +286,7 @@ class ShiftService
         $namaPetugas = $petugas['nama_lengkap'] ?? $shift['id_petugas'];
 
         $this->firebase->logActivity($idLokasi, $actorUser['id_user'] ?? $role, 'FORCE_CLOSE_SHIFT', [
-            'pesan' => "Menutup paksa shift {$namaPetugas} — Alasan: " . trim($alasanWajib),
+            'pesan' => "Force closed {$namaPetugas}'s shift — Reason: " . trim($alasanWajib),
             'id_shift' => $idShift,
             'id_petugas' => $shift['id_petugas'],
             'selisih_kas' => $selisih,
@@ -294,7 +295,7 @@ class ShiftService
         return [
             'success' => true,
             'status' => 200,
-            'message' => "Shift {$namaPetugas} berhasil ditutup paksa dan ditandai merah untuk audit.",
+            'message' => "{$namaPetugas}'s shift has been force closed and flagged for audit.",
             'shift' => array_merge($shift, $update),
         ];
     }

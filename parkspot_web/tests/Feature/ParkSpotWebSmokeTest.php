@@ -21,16 +21,16 @@ class ParkSpotWebSmokeTest extends TestCase
             // Pastikan mulai dari state bersih murni (0 transaksi/shift/log/kendaraan dummy)
             Artisan::call('parkspot:seed-firebase');
 
-            // 1. Login page bersih tanpa blok dummy + uji gagal login (Pseudocode 1 Proposal)
+            // 1. Login page bersih tanpa blok dummy + uji gagal login
             $this->get('/login')
                 ->assertStatus(200)
-                ->assertSee('Masuk menggunakan akun staf terdaftar.')
+                ->assertSee('Sign in with your staff account.')
                 ->assertDontSee('Akun Uji Cepat');
 
             $this->post('/login', [
                 'identifier' => 'tidakada',
                 'password' => 'salah123',
-            ])->assertRedirect('/login')->assertSessionHas('error', 'Username atau password salah.');
+            ])->assertRedirect('/login')->assertSessionHas('error', 'Invalid username or password.');
 
             // 2. Login Admin -> cek semua halaman & empty state riil
             $this->post('/login', [
@@ -38,20 +38,20 @@ class ParkSpotWebSmokeTest extends TestCase
                 'password' => 'admin123',
             ])->assertRedirect(route('admin.denah'));
 
-            $this->get(route('admin.denah'))->assertStatus(200)->assertSee('Denah');
-            $this->get(route('admin.master', ['tab' => 'lokasi-tarif']))->assertStatus(200)->assertSee('Daftar Lokasi Mal');
-            $this->get(route('admin.master', ['tab' => 'area-slot']))->assertStatus(200)->assertSee('Daftar Area / Lantai');
-            $this->get(route('admin.master', ['tab' => 'kendaraan']))->assertStatus(200)->assertSee('Belum ada data kendaraan terdaftar.');
-            $this->get(route('admin.master', ['tab' => 'user-nfc']))->assertStatus(200)->assertSee('Daftar Pengguna');
-            $this->get(route('admin.shift', ['tab' => 'berjalan']))->assertStatus(200)->assertSee('Petugas Shift Aktif');
-            $this->get(route('admin.shift', ['tab' => 'riwayat']))->assertStatus(200)->assertSee('Riwayat Tutup Shift');
+            $this->get(route('admin.denah'))->assertStatus(200)->assertSee('Parking Map');
+            $this->get(route('admin.master', ['tab' => 'lokasi-tarif']))->assertStatus(200)->assertSee('Locations &amp; Rates', false);
+            $this->get(route('admin.master', ['tab' => 'area-slot']))->assertStatus(200)->assertSee('Areas / Floors');
+            $this->get(route('admin.master', ['tab' => 'kendaraan']))->assertStatus(200)->assertSee('No vehicles registered yet.');
+            $this->get(route('admin.master', ['tab' => 'user-nfc']))->assertStatus(200)->assertSee('Users');
+            $this->get(route('admin.shift', ['tab' => 'berjalan']))->assertStatus(200)->assertSee('Active Shifts');
+            $this->get(route('admin.shift', ['tab' => 'riwayat']))->assertStatus(200)->assertSee('Closed Shifts');
 
             // Log aktivitas: baca-only, tanpa CSV, filter tanggal jalan
             $this->get(route('admin.logs', ['tanggal' => '2020-01-01']))
                 ->assertStatus(200)
-                ->assertSee('Hanya Baca')
-                ->assertSee('Tidak ada aktivitas.')
-                ->assertDontSee('Unduh CSV');
+                ->assertSee('Read-Only')
+                ->assertSee('No activity found.')
+                ->assertDontSee('Export CSV');
 
             // 3. Admin CRUD Kendaraan (Tambah -> Cek -> Hapus)
             $this->post(route('admin.master.kendaraan'), [
@@ -100,7 +100,7 @@ class ParkSpotWebSmokeTest extends TestCase
                 'password' => 'petugas123',
             ])->assertRedirect(route('pos.shift'));
 
-            $this->get(route('pos.shift'))->assertStatus(200)->assertSee('Buka shift kasir');
+            $this->get(route('pos.shift'))->assertStatus(200)->assertSee('Open Shift');
 
             // Buka shift via NFC
             $this->post(route('pos.shift.open'), [
@@ -109,10 +109,10 @@ class ParkSpotWebSmokeTest extends TestCase
             ])->assertRedirect(route('pos.gate_in'));
 
             // Cek semua halaman POS + role guard
-            $this->get(route('pos.gate_in'))->assertStatus(200)->assertSee('Catat kendaraan masuk');
-            $this->get(route('pos.gate_out'))->assertStatus(200)->assertSee('Proses kendaraan keluar')->assertDontSee('Contoh uji cepat');
-            $this->get(route('pos.denah'))->assertStatus(200)->assertSee('Denah');
-            $this->get(route('pos.close_shift'))->assertStatus(200)->assertSee('Ringkasan sesi shift');
+            $this->get(route('pos.gate_in'))->assertStatus(200)->assertSee('Vehicle Check-In');
+            $this->get(route('pos.gate_out'))->assertStatus(200)->assertSee('Vehicle Check-Out')->assertDontSee('Contoh uji cepat');
+            $this->get(route('pos.denah'))->assertStatus(200)->assertSee('Parking Map');
+            $this->get(route('pos.close_shift'))->assertStatus(200)->assertSee('Shift Summary');
             $this->get(route('admin.denah'))->assertRedirect(route('pos.gate_in'))->assertSessionHas('error');
 
             // 6. Proses Gate In nyata (UJI-03) -> ambil id_parkir & token dari Firebase
@@ -136,7 +136,7 @@ class ParkSpotWebSmokeTest extends TestCase
             $this->get($guestBase . '?t=salah_token')->assertStatus(403);
             $this->get($guestBase . '?t=' . $token)->assertStatus(200)->assertSee('B 9191 TST');
             $this->get($guestBase . '/denah?t=' . $token)->assertStatus(200)->assertSee('B 9191 TST');
-            $this->get($guestBase . '/qris?t=' . $token)->assertStatus(200)->assertSee('Konfirmasi Pembayaran (Sandbox)');
+            $this->get($guestBase . '/qris?t=' . $token)->assertStatus(200)->assertSee('Confirm Payment (Sandbox)');
 
             $pdfKarcis = $this->get("/receipt/entry/LOC_BXC/{$idParkir}/pdf?t={$token}");
             $pdfKarcis->assertStatus(200);
@@ -168,10 +168,10 @@ class ParkSpotWebSmokeTest extends TestCase
 
             $this->get(route('owner.rekap', ['tanggal_mulai' => $today, 'tanggal_selesai' => $today]))
                 ->assertStatus(200)
-                ->assertSee('Rekap pendapatan')
+                ->assertSee('Revenue Report')
                 ->assertSee('5.000');
 
-            $this->get(route('owner.shift'))->assertStatus(200)->assertSee('Tutup Paksa Shift Darurat');
+            $this->get(route('owner.shift'))->assertStatus(200)->assertSee('Force Close Shift');
 
             $pdf = $this->get(route('owner.rekap.pdf', ['tanggal_mulai' => $today, 'tanggal_selesai' => $today]));
             $pdf->assertStatus(200);

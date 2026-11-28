@@ -57,7 +57,7 @@ class OwnerWebController extends Controller
             $tanggalSelesai ?: null
         );
         $pdf = $this->exportService->exportOwnerPdf($report);
-        return $pdf->download('ParkSpot_Rekap_Owner_' . Carbon::now('Asia/Jakarta')->format('Ymd_His') . '.pdf');
+        return $pdf->download('ParkSpot_Owner_Report_' . Carbon::now('Asia/Jakarta')->format('Ymd_His') . '.pdf');
     }
 
     public function exportExcel(Request $request): BinaryFileResponse
@@ -150,9 +150,9 @@ class OwnerWebController extends Controller
         ]);
         $res = $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
         if (empty($res['success'])) {
-            return back()->with('error', $res['message'] ?? 'Gagal menyimpan jadwal shift.');
+            return back()->with('error', $res['message'] ?? 'Failed to save shift schedule.');
         }
-        return redirect()->route('owner.shift')->with('success', 'Jadwal shift petugas berhasil disimpan.');
+        return redirect()->route('owner.shift')->with('success', 'Shift schedule saved.');
     }
 
     public function forceCloseShift(Request $request): RedirectResponse

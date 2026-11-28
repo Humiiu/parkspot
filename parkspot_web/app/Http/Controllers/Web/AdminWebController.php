@@ -228,14 +228,14 @@ class AdminWebController extends Controller
             'buffer_booking_menit' => 'required|integer|min:10|max:120',
         ]);
         $this->masterData->saveLokasi($validated, $this->currentUser());
-        return back()->with('success', 'Data lokasi mal berhasil disimpan.');
+        return back()->with('success', 'Location saved.');
     }
 
     public function toggleLokasi(Request $request, string $idLokasi): RedirectResponse
     {
         $status = $request->boolean('status_aktif');
         $this->masterData->toggleLokasiStatus($idLokasi, $status, $this->currentUser());
-        return back()->with('success', 'Status lokasi mal berhasil diperbarui.');
+        return back()->with('success', 'Location status updated.');
     }
 
     public function saveTarif(Request $request): RedirectResponse
@@ -253,7 +253,7 @@ class AdminWebController extends Controller
         if (!$res['success']) {
             return back()->with('error', $res['message']);
         }
-        return back()->with('success', 'Tarif parkir berhasil diperbarui.');
+        return back()->with('success', 'Parking rates updated.');
     }
 
     public function resetPlate(Request $request): RedirectResponse
@@ -309,7 +309,7 @@ class AdminWebController extends Controller
         ]);
         $this->masterData->createArea($validated['id_lokasi'], $validated['nama_area'], $this->currentUser());
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Area baru berhasil ditambahkan.');
+            ->with('success', 'Area added.');
     }
 
     public function updateArea(Request $request, string $idArea): RedirectResponse
@@ -323,7 +323,7 @@ class AdminWebController extends Controller
             return back()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Data area berhasil diperbarui.');
+            ->with('success', 'Area updated.');
     }
 
     public function toggleArea(Request $request, string $idArea): RedirectResponse
@@ -334,7 +334,7 @@ class AdminWebController extends Controller
             return back()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Status area diperbarui.');
+            ->with('success', 'Area status updated.');
     }
 
     public function createZona(Request $request): RedirectResponse
@@ -360,7 +360,7 @@ class AdminWebController extends Controller
             return back()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Zona dan slot parkir berhasil ditambahkan.');
+            ->with('success', 'Zone and parking slots created.');
     }
 
     public function updateZona(Request $request, string $idZona): RedirectResponse
@@ -376,7 +376,7 @@ class AdminWebController extends Controller
             return back()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Data zona berhasil diperbarui.');
+            ->with('success', 'Zone updated.');
     }
 
     public function toggleZona(Request $request, string $idZona): RedirectResponse
@@ -387,7 +387,7 @@ class AdminWebController extends Controller
             return back()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Status zona diperbarui.');
+            ->with('success', 'Zone status updated.');
     }
 
     public function saveUser(Request $request): RedirectResponse
@@ -410,7 +410,7 @@ class AdminWebController extends Controller
             return back()->withInput()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['tab' => 'user-nfc'])
-            ->with('success', 'Data pengguna berhasil disimpan.');
+            ->with('success', 'User saved.');
     }
 
     // ===================== D3. JADWAL SHIFT, TUTUP PAKSA & AUDIT SELISIH KAS =====================
@@ -480,10 +480,10 @@ class AdminWebController extends Controller
         ]);
         $res = $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
         if (empty($res['success'])) {
-            return back()->with('error', $res['message'] ?? 'Gagal menyimpan jadwal shift.');
+            return back()->with('error', $res['message'] ?? 'Failed to save shift schedule.');
         }
         return redirect()->route('admin.shift', ['lokasi' => $validated['id_lokasi']])
-            ->with('success', 'Jadwal shift petugas berhasil ditambahkan.');
+            ->with('success', 'Shift schedule added.');
     }
 
     public function forceCloseShift(Request $request): RedirectResponse
@@ -545,9 +545,9 @@ class AdminWebController extends Controller
                 $pesan = $payload['pesan'] ?? ($log['detail_payload'] ?? '-');
                 $uInfo = $users[$log['id_user'] ?? ''] ?? [];
                 $aktorNama = ($log['id_user'] ?? '') === 'SYSTEM'
-                    ? 'Sistem ParkSpot'
+                    ? 'ParkSpot System'
                     : ($uInfo['nama_lengkap'] ?? ($log['id_user'] ?? 'Guest'));
-                $aktorRole = $uInfo['role'] ?? (($log['id_user'] ?? '') === 'SYSTEM' ? 'sistem' : '');
+                $aktorRole = $uInfo['role'] ?? (($log['id_user'] ?? '') === 'SYSTEM' ? 'system' : '');
 
                 if ($search !== '') {
                     $haystack = strtolower("{$aktorNama} {$aksi} {$pesan} {$locKey}");
@@ -562,7 +562,7 @@ class AdminWebController extends Controller
                         : '-',
                     'aktor_nama' => $aktorNama,
                     'aktor_role' => $aktorRole,
-                    'nama_lokasi' => $locations[$locKey]['nama_lokasi'] ?? ($locKey === 'GLOBAL' ? 'Sistem Global' : $locKey),
+                    'nama_lokasi' => $locations[$locKey]['nama_lokasi'] ?? ($locKey === 'GLOBAL' ? 'Global System' : $locKey),
                     'jenis_aksi' => $aksi,
                     'pesan' => $pesan,
                     'is_anomaly' => $isAnomaly,

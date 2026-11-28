@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Laporan Rekap Owner — ParkSpot</title>
+    <title>Owner Revenue Report — ParkSpot</title>
     <style>
         @page { margin: 14mm 16mm; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 9.5pt; color: #18181B; margin: 0; }
@@ -27,51 +27,59 @@
     </style>
 </head>
 <body>
+    @php
+        $fmtMethod = fn(?string $m) => match($m) {
+            'nfc' => 'NFC Card',
+            'password_darurat' => 'Emergency Password',
+            'tutup_paksa' => 'Force Close',
+            default => $m ?: '-',
+        };
+    @endphp
     <div class="header">
-        <p class="title">LAPORAN REKAP PENDAPATAN MULTI-MALL &amp; AUDIT SHIFT — PARKSPOT</p>
+        <p class="title">REVENUE &amp; SHIFT AUDIT REPORT — PARKSPOT</p>
         <p class="subtitle">
-            Dicetak: {{ $report['generated_at'] }}
-            &nbsp;|&nbsp; Lokasi: {{ $report['filter_lokasi'] === 'ALL' ? 'Semua Lokasi' : ($report['locations'][$report['filter_lokasi']]['nama_lokasi'] ?? $report['filter_lokasi']) }}
-            &nbsp;|&nbsp; Periode: {{ $report['periode_label'] ?? 'Semua Waktu' }}
+            Generated: {{ $report['generated_at'] }}
+            &nbsp;|&nbsp; Location: {{ $report['filter_lokasi'] === 'ALL' ? 'All Locations' : ($report['locations'][$report['filter_lokasi']]['nama_lokasi'] ?? $report['filter_lokasi']) }}
+            &nbsp;|&nbsp; Period: {{ $report['periode_label'] ?? 'All Time' }}
         </p>
     </div>
 
     <table class="kpi-table">
         <tr>
             <td class="kpi-cell">
-                <div class="kpi-label">Total Pendapatan</div>
+                <div class="kpi-label">Total Revenue</div>
                 <div class="kpi-val">Rp {{ number_format($report['kpi']['total_pendapatan'], 0, ',', '.') }}</div>
-                <div class="kpi-sub">{{ $report['kpi']['total_transaksi'] }} transaksi selesai</div>
+                <div class="kpi-sub">{{ $report['kpi']['total_transaksi'] }} completed transactions</div>
             </td>
             <td class="kpi-cell">
-                <div class="kpi-label">Kas Tunai (Setor Laci)</div>
+                <div class="kpi-label">Cash (Drawer Deposit)</div>
                 <div class="kpi-val">Rp {{ number_format($report['kpi']['total_tunai'], 0, ',', '.') }}</div>
-                <div class="kpi-sub">{{ $report['kpi']['persen_tunai'] }}% dari total</div>
+                <div class="kpi-sub">{{ $report['kpi']['persen_tunai'] }}% of total</div>
             </td>
             <td class="kpi-cell">
-                <div class="kpi-label">Non-Tunai QRIS (Bank)</div>
+                <div class="kpi-label">Cashless QRIS (Bank)</div>
                 <div class="kpi-val">Rp {{ number_format($report['kpi']['total_qris'], 0, ',', '.') }}</div>
-                <div class="kpi-sub">{{ $report['kpi']['persen_qris'] }}% dari total</div>
+                <div class="kpi-sub">{{ $report['kpi']['persen_qris'] }}% of total</div>
             </td>
             <td class="kpi-cell {{ $report['kpi']['total_anomali'] > 0 ? 'kpi-red' : '' }}">
-                <div class="kpi-label">Anomali Shift &amp; Kas</div>
-                <div class="kpi-val">{{ $report['kpi']['total_anomali'] }} Temuan</div>
-                <div class="kpi-sub">Selisih kas / buka darurat / tutup paksa</div>
+                <div class="kpi-label">Shift &amp; Cash Alerts</div>
+                <div class="kpi-val">{{ $report['kpi']['total_anomali'] }} {{ $report['kpi']['total_anomali'] === 1 ? 'Flag' : 'Flags' }}</div>
+                <div class="kpi-sub">Variance / emergency / force close</div>
             </td>
         </tr>
     </table>
 
-    <h2>1. Pendapatan per Mall (Tunai vs QRIS)</h2>
+    <h2>1. Revenue by Location (Cash vs QRIS)</h2>
     <table class="data">
         <thead>
             <tr>
-                <th>Kode</th>
-                <th>Lokasi Mall</th>
-                <th class="num">Transaksi</th>
-                <th class="num">Kas Tunai (Laci)</th>
-                <th class="num">Non-Tunai QRIS (Bank)</th>
-                <th class="num">Total Pendapatan</th>
-                <th>Status Audit</th>
+                <th>Code</th>
+                <th>Location</th>
+                <th class="num">Transactions</th>
+                <th class="num">Cash (Drawer)</th>
+                <th class="num">Cashless QRIS</th>
+                <th class="num">Total Revenue</th>
+                <th>Audit Status</th>
             </tr>
         </thead>
         <tbody>
@@ -85,30 +93,30 @@
                     <td class="num"><strong>Rp {{ number_format($m['total_pendapatan'], 0, ',', '.') }}</strong></td>
                     <td>
                         @if($m['anomali_count'] > 0)
-                            <span class="badge-err">{{ $m['anomali_count'] }} Temuan</span>
+                            <span class="badge-err">{{ $m['anomali_count'] }} {{ $m['anomali_count'] === 1 ? 'Flag' : 'Flags' }}</span>
                         @else
-                            <span class="badge-ok">Klop</span>
+                            <span class="badge-ok">Balanced</span>
                         @endif
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7">Belum ada data pendapatan pada filter ini.</td></tr>
+                <tr><td colspan="7">No revenue records for this filter.</td></tr>
             @endforelse
         </tbody>
     </table>
 
-    <h2>2. Audit Shift</h2>
+    <h2>2. Shift Audit</h2>
     <table class="data">
         <thead>
             <tr>
-                <th>ID Shift</th>
-                <th>Petugas</th>
-                <th>Lokasi Mall</th>
-                <th>Metode Buka / Tutup</th>
-                <th class="num">Kas Sistem</th>
-                <th class="num">Uang Fisik Setor</th>
-                <th class="num">Selisih Kas</th>
-                <th>Berita Acara / Catatan</th>
+                <th>Shift ID</th>
+                <th>Staff</th>
+                <th>Location</th>
+                <th>Open / Close Method</th>
+                <th class="num">Expected Cash</th>
+                <th class="num">Counted Cash</th>
+                <th class="num">Variance</th>
+                <th>Notes</th>
             </tr>
         </thead>
         <tbody>
@@ -118,12 +126,12 @@
                     <td>{{ $s['id_shift'] }}</td>
                     <td><strong>{{ $s['nama_petugas'] }}</strong></td>
                     <td>{{ $s['nama_lokasi'] }}</td>
-                    <td>{{ $s['metode_absen_buka'] ?? '-' }} / {{ $s['metode_absen_tutup'] ?? '-' }}</td>
+                    <td>{{ $fmtMethod($s['metode_absen_buka'] ?? null) }} / {{ $fmtMethod($s['metode_absen_tutup'] ?? null) }}</td>
                     <td class="num">Rp {{ number_format((int)($s['total_tunai_sistem'] ?? 0), 0, ',', '.') }}</td>
                     <td class="num">Rp {{ number_format((int)($s['uang_fisik_setor'] ?? 0), 0, ',', '.') }}</td>
                     <td class="num">
                         @if($selisih === 0)
-                            <span class="badge-ok">Rp 0 (Klop)</span>
+                            <span class="badge-ok">Rp 0 (Balanced)</span>
                         @else
                             <span class="badge-err">{{ $selisih > 0 ? '+' : '-' }}Rp {{ number_format(abs($selisih), 0, ',', '.') }}</span>
                         @endif
@@ -131,13 +139,13 @@
                     <td>{{ trim(($s['alasan_absen_darurat'] ?? '') . ' ' . ($s['catatan_berita_acara'] ?? '')) ?: '-' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="8">Belum ada riwayat tutup shift pada filter ini.</td></tr>
+                <tr><td colspan="8">No closed shifts for this filter.</td></tr>
             @endforelse
         </tbody>
     </table>
 
     <div class="footer">
-        Dokumen dihasilkan otomatis oleh Sistem Pengelolaan Parkir Terpadu ParkSpot — Khusus Peran Owner (Eksekutif).
+        Generated automatically by ParkSpot Parking Management System — Owner Report.
     </div>
 </body>
 </html>

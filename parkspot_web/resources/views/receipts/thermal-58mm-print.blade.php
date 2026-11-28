@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Cetak Struk 58mm — {{ $r['id_parkir'] }}</title>
+    <title>Print Receipt 58mm — {{ $r['id_parkir'] }}</title>
     <style>
         @page {
             size: 58mm auto;
@@ -31,7 +31,7 @@
 </head>
 <body>
     @if(!empty($r['is_reprint']))
-        <div class="center"><span class="reprint">[CETAK ULANG #{{ $r['reprint_count'] }}]</span></div>
+        <div class="center"><span class="reprint">[REPRINT #{{ $r['reprint_count'] }}]</span></div>
     @endif
 
     @if(!empty($r['logo_mono_base64']))
@@ -42,7 +42,7 @@
     <div class="center muted">{{ $r['nama_lokasi'] }}</div>
     <div class="divider"></div>
 
-    <div class="center bold">{{ $r['type'] === 'entry' ? 'KARCIS MASUK PARKIR' : 'STRUK KELUAR PARKIR' }}</div>
+    <div class="center bold">{{ $r['type'] === 'entry' ? 'PARKING ENTRY TICKET' : 'PARKING EXIT RECEIPT' }}</div>
     <div class="center muted">{{ $r['id_parkir'] }}</div>
     <div class="divider"></div>
 
@@ -52,32 +52,32 @@
         <div class="center muted">{{ $r['jenis_kendaraan'] }} · {{ $r['tipe_pengunjung'] }}</div>
         <div class="center bold" style="margin-top:1mm;">{{ $r['nama_area'] }} / SLOT {{ $r['id_slot'] }}</div>
         @if(!empty($r['relocated_from']))
-            <div class="center muted">Relokasi otomatis dari {{ $r['relocated_from'] }}</div>
+            <div class="center muted">Relocated from {{ $r['relocated_from'] }}</div>
         @endif
         <div class="center muted">{{ $r['waktu_masuk'] }} WIB</div>
 
         @if(!empty($r['qr_data_uri']))
-            <img src="{{ $r['qr_data_uri'] }}" alt="QR Karcis" class="qr">
+            <img src="{{ $r['qr_data_uri'] }}" alt="Ticket QR" class="qr">
         @endif
 
         <div class="divider"></div>
-        <div class="center muted">Scan QR untuk lihat denah, argo &amp; bayar QRIS.</div>
-        <div class="center muted" style="margin-top:1mm;">Simpan karcis hingga keluar. Jika hilang, sebutkan pelat nomor di pos keluar.</div>
+        <div class="center muted">Scan QR to view parking map, charges &amp; pay via QRIS.</div>
+        <div class="center muted" style="margin-top:1mm;">Keep this ticket until exit. If lost, provide your plate number at the exit gate.</div>
     @else
         <div class="row"><span>Slot</span><span class="bold">{{ $r['id_slot'] }}</span></div>
-        <div class="row"><span>Masuk</span><span>{{ $r['waktu_masuk'] }}</span></div>
-        <div class="row"><span>Keluar</span><span>{{ $r['waktu_keluar'] }}</span></div>
-        <div class="row"><span>Durasi</span><span>{{ $r['durasi_jam'] }} Jam</span></div>
+        <div class="row"><span>Check-In</span><span>{{ $r['waktu_masuk'] }}</span></div>
+        <div class="row"><span>Check-Out</span><span>{{ $r['waktu_keluar'] }}</span></div>
+        <div class="row"><span>Duration</span><span>{{ $r['durasi_jam'] }} {{ $r['durasi_jam'] === 1 ? 'Hr' : 'Hrs' }}</span></div>
         <div class="divider"></div>
-        <div class="row"><span>Tarif Total</span><span class="bold">Rp {{ number_format($r['biaya_total'], 0, ',', '.') }}</span></div>
+        <div class="row"><span>Total Fee</span><span class="bold">Rp {{ number_format($r['biaya_total'], 0, ',', '.') }}</span></div>
         @if(($r['nominal_bayar_qris'] ?? 0) > 0 && ($r['sisa_tunai'] ?? 0) > 0)
-            <div class="row"><span>Bayar QRIS</span><span>-Rp {{ number_format($r['nominal_bayar_qris'], 0, ',', '.') }}</span></div>
-            <div class="row bold"><span>Selisih</span><span>Rp {{ number_format($r['sisa_tunai'], 0, ',', '.') }}</span></div>
+            <div class="row"><span>Paid QRIS</span><span>-Rp {{ number_format($r['nominal_bayar_qris'], 0, ',', '.') }}</span></div>
+            <div class="row bold"><span>Balance</span><span>Rp {{ number_format($r['sisa_tunai'], 0, ',', '.') }}</span></div>
         @endif
-        <div class="row bold"><span>Metode</span><span>{{ $r['metode_bayar'] }} LUNAS</span></div>
+        <div class="row bold"><span>Method</span><span>{{ $r['metode_bayar'] }} PAID</span></div>
         <div class="divider"></div>
-        <div class="center muted">Petugas: {{ $r['petugas'] }}</div>
-        <div class="center muted" style="margin-top:1mm;">Terima kasih, hati-hati di jalan.</div>
+        <div class="center muted">Staff: {{ $r['petugas'] }}</div>
+        <div class="center muted" style="margin-top:1mm;">Thank you. Drive safely.</div>
     @endif
 </body>
 </html>

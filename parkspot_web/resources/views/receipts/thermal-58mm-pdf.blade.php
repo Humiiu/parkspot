@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <style>
@@ -24,7 +24,7 @@
 </head>
 <body>
     @if(!empty($r['is_reprint']))
-        <div class="center"><span class="reprint">[CETAK ULANG #{{ $r['reprint_count'] }}]</span></div>
+        <div class="center"><span class="reprint">[REPRINT #{{ $r['reprint_count'] }}]</span></div>
     @endif
 
     @if(!empty($r['logo_mono_base64']))
@@ -38,7 +38,7 @@
     <div class="center small">{{ $r['nama_lokasi'] }}</div>
     <div class="divider"></div>
 
-    <div class="center bold">{{ $r['type'] === 'entry' ? 'KARCIS MASUK PARKIR' : 'STRUK KELUAR PARKIR' }}</div>
+    <div class="center bold">{{ $r['type'] === 'entry' ? 'PARKING ENTRY TICKET' : 'PARKING EXIT RECEIPT' }}</div>
     <div class="center small">{{ $r['id_parkir'] }}</div>
     <div class="divider"></div>
 
@@ -48,7 +48,7 @@
         <div class="center small">{{ $r['jenis_kendaraan'] }} · {{ $r['tipe_pengunjung'] }}</div>
         <div class="center bold" style="margin-top:2pt;">{{ $r['nama_area'] }} / SLOT {{ $r['id_slot'] }}</div>
         @if(!empty($r['relocated_from']))
-            <div class="center small">Relokasi dari {{ $r['relocated_from'] }}</div>
+            <div class="center small">Relocated from {{ $r['relocated_from'] }}</div>
         @endif
         <div class="center small">{{ $r['waktu_masuk'] }} WIB</div>
 
@@ -59,27 +59,27 @@
         @endif
 
         <div class="divider"></div>
-        <div class="center small">Scan QR untuk lihat denah, tagihan &amp; bayar QRIS.</div>
-        <div class="center small" style="margin-top:2pt;">Simpan karcis hingga keluar. Jika hilang, sebutkan pelat nomor di pos keluar.</div>
+        <div class="center small">Scan QR to view parking map, charges &amp; pay via QRIS.</div>
+        <div class="center small" style="margin-top:2pt;">Keep this ticket until exit. If lost, provide your plate number at the exit gate.</div>
     @else
         <table>
             <tr><td>Slot</td><td class="right bold">{{ $r['id_slot'] }}</td></tr>
-            <tr><td>Masuk</td><td class="right">{{ $r['waktu_masuk'] }}</td></tr>
-            <tr><td>Keluar</td><td class="right">{{ $r['waktu_keluar'] }}</td></tr>
-            <tr><td>Durasi</td><td class="right">{{ $r['durasi_jam'] }} Jam</td></tr>
+            <tr><td>Check-In</td><td class="right">{{ $r['waktu_masuk'] }}</td></tr>
+            <tr><td>Check-Out</td><td class="right">{{ $r['waktu_keluar'] }}</td></tr>
+            <tr><td>Duration</td><td class="right">{{ $r['durasi_jam'] }} {{ $r['durasi_jam'] === 1 ? 'Hr' : 'Hrs' }}</td></tr>
         </table>
         <div class="divider"></div>
         <table>
-            <tr><td>Tarif Total</td><td class="right bold">Rp {{ number_format($r['biaya_total'], 0, ',', '.') }}</td></tr>
+            <tr><td>Total Fee</td><td class="right bold">Rp {{ number_format($r['biaya_total'], 0, ',', '.') }}</td></tr>
             @if(($r['nominal_bayar_qris'] ?? 0) > 0 && ($r['sisa_tunai'] ?? 0) > 0)
-                <tr><td>Bayar QRIS</td><td class="right">-Rp {{ number_format($r['nominal_bayar_qris'], 0, ',', '.') }}</td></tr>
-                <tr><td class="bold">Selisih</td><td class="right bold">Rp {{ number_format($r['sisa_tunai'], 0, ',', '.') }}</td></tr>
+                <tr><td>Paid QRIS</td><td class="right">-Rp {{ number_format($r['nominal_bayar_qris'], 0, ',', '.') }}</td></tr>
+                <tr><td class="bold">Balance</td><td class="right bold">Rp {{ number_format($r['sisa_tunai'], 0, ',', '.') }}</td></tr>
             @endif
-            <tr><td class="bold">Metode</td><td class="right bold">{{ $r['metode_bayar'] }} LUNAS</td></tr>
+            <tr><td class="bold">Method</td><td class="right bold">{{ $r['metode_bayar'] }} PAID</td></tr>
         </table>
         <div class="divider"></div>
-        <div class="center small">Petugas: {{ $r['petugas'] }}</div>
-        <div class="center small" style="margin-top:2pt;">Terima kasih, hati-hati di jalan.</div>
+        <div class="center small">Staff: {{ $r['petugas'] }}</div>
+        <div class="center small" style="margin-top:2pt;">Thank you. Drive safely.</div>
     @endif
 </body>
 </html>

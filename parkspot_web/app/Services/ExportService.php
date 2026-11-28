@@ -148,13 +148,13 @@ class ExportService
         // Urutkan audit shift terbaru di atas
         usort($auditShifts, fn($a, $b) => strcmp((string)($b['waktu_tutup'] ?? ''), (string)($a['waktu_tutup'] ?? '')));
 
-        $periodeLabel = 'Semua Waktu';
+        $periodeLabel = 'All Time';
         if ($tglStart !== '' && $tglEnd !== '') {
-            $periodeLabel = $tglStart === $tglEnd ? $tglStart : "{$tglStart} s.d. {$tglEnd}";
+            $periodeLabel = $tglStart === $tglEnd ? $tglStart : "{$tglStart} to {$tglEnd}";
         } elseif ($tglStart !== '') {
-            $periodeLabel = "Mulai {$tglStart}";
+            $periodeLabel = "From {$tglStart}";
         } elseif ($tglEnd !== '') {
-            $periodeLabel = "Sampai {$tglEnd}";
+            $periodeLabel = "Until {$tglEnd}";
         }
 
         return [
@@ -193,19 +193,18 @@ class ExportService
      */
     public function exportOwnerExcelPath(array $report): string
     {
-        $filename = 'ParkSpot_Rekap_Owner_' . Carbon::now('Asia/Jakarta')->format('Ymd_His') . '.xlsx';
+        $filename = 'ParkSpot_Owner_Report_' . Carbon::now('Asia/Jakarta')->format('Ymd_His') . '.xlsx';
         $tempPath = storage_path('app/' . $filename);
 
         $writer = new Writer();
         $writer->openToFile($tempPath);
 
-        $writer->addRow(Row::fromValues(['LAPORAN REKAP PENDAPATAN & AUDIT SHIFT — PARKSPOT']));
-        $writer->addRow(Row::fromValues(['Dicetak pada:', $report['generated_at'], 'Filter Lokasi:', $report['filter_lokasi'], 'Periode:', $report['periode_label'] ?? 'Semua Waktu']));
+        $writer->addRow(Row::fromValues(['REVENUE & SHIFT AUDIT REPORT — PARKSPOT']));
+        $writer->addRow(Row::fromValues(['Generated:', $report['generated_at'], 'Location:', $report['filter_lokasi'], 'Period:', $report['periode_label'] ?? 'All Time']));
         $writer->addRow(Row::fromValues([]));
 
-        // Bagian 1: Ringkasan Per Mall
-        $writer->addRow(Row::fromValues(['PENDAPATAN PER MALL (TUNAI VS QRIS)']));
-        $writer->addRow(Row::fromValues(['Kode Lokasi', 'Nama Lokasi Mall', 'Jumlah Transaksi', 'Kas Tunai (Setor Laci)', 'Non-Tunai QRIS (Bank)', 'Total Pendapatan', 'Anomali Shift']));
+        $writer->addRow(Row::fromValues(['REVENUE BY LOCATION (CASH VS QRIS)']));
+        $writer->addRow(Row::fromValues(['Location Code', 'Location Name', 'Transactions', 'Cash (Drawer)', 'Cashless QRIS (Bank)', 'Total Revenue', 'Shift Alerts']));
 
         foreach ($report['per_mall'] as $m) {
             $writer->addRow(Row::fromValues([
@@ -215,13 +214,13 @@ class ExportService
                 $m['kas_tunai'],
                 $m['non_tunai_qris'],
                 $m['total_pendapatan'],
-                $m['anomali_count'] > 0 ? "{$m['anomali_count']} Temuan" : 'Klop',
+                $m['anomali_count'] > 0 ? "{$m['anomali_count']} Flags" : 'Balanced',
             ]));
         }
 
         $writer->addRow(Row::fromValues([]));
-        $writer->addRow(Row::fromValues(['AUDIT TUTUP SHIFT (BLIND CASH CLOSING)']));
-        $writer->addRow(Row::fromValues(['ID Shift', 'Petugas', 'Lokasi Mall', 'Metode Buka', 'Metode Tutup', 'Kas Tunai Sistem', 'Uang Fisik Setor', 'Selisih Kas', 'Berita Acara / Alasan']));
+        $writer->addRow(Row::fromValues(['SHIFT AUDIT']));
+        $writer->addRow(Row::fromValues(['Shift ID', 'Staff', 'Location', 'Open Method', 'Close Method', 'Expected Cash', 'Counted Cash', 'Variance', 'Notes / Reason']));
 
         foreach ($report['audit_shifts'] as $s) {
             $writer->addRow(Row::fromValues([
