@@ -7,28 +7,9 @@
     <link rel="icon" type="image/svg+xml" href="{{ asset('images/logos/parkspot_pin_mark.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <script type="speculationrules">
-    {
-        "prefetch": [{
-            "tag": "parkspot-nav-prefetch",
-            "where": {
-                "and": [
-                    { "href_matches": "/*" },
-                    { "not": { "href_matches": "/logout*" } },
-                    { "not": { "href_matches": "/receipt/*" } },
-                    { "not": { "href_matches": "/owner/rekap/pdf*" } },
-                    { "not": { "href_matches": "/owner/rekap/excel*" } },
-                    { "not": { "href_matches": "/*\\?*(^|&)refresh=*" } },
-                    { "not": { "selector_matches": ".do-not-prefetch" } },
-                    { "not": { "selector_matches": "[rel~=nofollow]" } }
-                ]
-            },
-            "eagerness": "moderate"
-        }]
-    }
-    </script>
 </head>
 <body class="min-h-screen bg-white text-[#18181B] flex flex-col">
     <div id="parkspot-nav-progress" aria-hidden="true"></div>
@@ -39,19 +20,19 @@
         $inisial = collect(explode(' ', trim($nama)))->filter()->map(fn($w) => strtoupper($w[0]))->take(2)->implode('') ?: 'PS';
         $navItems = match ($role) {
             'petugas' => [
-                ['label' => 'Gerbang Masuk & Keluar', 'route' => 'pos.gate_in', 'active' => request()->routeIs('pos.gate_in', 'pos.gate_out')],
-                ['label' => 'Denah Slot (2×6)', 'route' => 'pos.denah', 'active' => request()->routeIs('pos.denah')],
+                ['label' => 'Gerbang', 'route' => 'pos.gate_in', 'active' => request()->routeIs('pos.gate_in', 'pos.gate_out')],
+                ['label' => 'Denah', 'route' => 'pos.denah', 'active' => request()->routeIs('pos.denah')],
                 ['label' => 'Tutup Shift', 'route' => 'pos.close_shift', 'active' => request()->routeIs('pos.close_shift')],
             ],
             'admin' => [
-                ['label' => 'Denah Slot (2×6)', 'route' => 'admin.denah', 'active' => request()->routeIs('admin.denah')],
-                ['label' => 'Master Data', 'route' => 'admin.master', 'active' => request()->routeIs('admin.master*')],
-                ['label' => 'Jadwal & Shift', 'route' => 'admin.shift', 'active' => request()->routeIs('admin.shift*')],
-                ['label' => 'Log Aktivitas', 'route' => 'admin.logs', 'active' => request()->routeIs('admin.logs')],
+                ['label' => 'Denah', 'route' => 'admin.denah', 'active' => request()->routeIs('admin.denah')],
+                ['label' => 'Master', 'route' => 'admin.master', 'active' => request()->routeIs('admin.master*')],
+                ['label' => 'Shift', 'route' => 'admin.shift', 'active' => request()->routeIs('admin.shift*')],
+                ['label' => 'Log', 'route' => 'admin.logs', 'active' => request()->routeIs('admin.logs')],
             ],
             'owner' => [
-                ['label' => 'Rekap & Audit Shift', 'route' => 'owner.rekap', 'active' => request()->routeIs('owner.rekap*')],
-                ['label' => 'Jadwal & Tutup Shift', 'route' => 'owner.shift', 'active' => request()->routeIs('owner.shift*')],
+                ['label' => 'Rekap', 'route' => 'owner.rekap', 'active' => request()->routeIs('owner.rekap*')],
+                ['label' => 'Shift', 'route' => 'owner.shift', 'active' => request()->routeIs('owner.shift*')],
             ],
             default => [],
         };
@@ -92,11 +73,9 @@
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit" class="text-sm font-medium text-[#52525B] hover:text-[#18181B] px-2 py-2 cursor-pointer">
-                        Keluar Akun
+                        Keluar
                     </button>
                 </form>
-            @else
-                <span class="text-[13px] font-medium text-[#71717A]">Portal Staf · Admin, Petugas &amp; Owner</span>
             @endif
         </div>
     </header>
@@ -148,7 +127,7 @@
             iframe.src = url;
         }
 
-        // Top loading bar & fallback hover-prefetch (untuk browser tanpa Speculation Rules)
+        // Top loading bar saat pindah halaman (tanpa hover-prefetch agar server lokal single-thread tidak antre)
         (function () {
             const bar = document.getElementById('parkspot-nav-progress');
             let timer = null;
@@ -156,9 +135,9 @@
             function startBar() {
                 if (!bar) return;
                 clearTimeout(timer);
-                bar.style.width = '18%';
+                bar.style.width = '20%';
                 bar.classList.add('is-active');
-                timer = setTimeout(() => { bar.style.width = '68%'; }, 90);
+                timer = setTimeout(() => { bar.style.width = '70%'; }, 90);
             }
 
             function resetBar() {
@@ -191,31 +170,6 @@
                 const form = e.target;
                 if (form && form.target !== '_blank') startBar();
             });
-
-            const supportsSpeculation = typeof HTMLScriptElement !== 'undefined'
-                && typeof HTMLScriptElement.supports === 'function'
-                && HTMLScriptElement.supports('speculationrules');
-
-            if (!supportsSpeculation) {
-                const prefetched = new Set();
-                const maybePrefetch = (e) => {
-                    const a = e.target.closest('a[href]');
-                    if (!a || a.target === '_blank' || a.hasAttribute('download') || a.classList.contains('do-not-prefetch')) return;
-                    try {
-                        const url = new URL(a.href, window.location.origin);
-                        if (url.origin !== window.location.origin || url.href === window.location.href) return;
-                        if (url.pathname.startsWith('/logout') || url.pathname.startsWith('/receipt/') || url.pathname.endsWith('/pdf') || url.pathname.endsWith('/excel')) return;
-                        if (url.searchParams.has('refresh') || prefetched.has(url.href)) return;
-                        prefetched.add(url.href);
-                        const link = document.createElement('link');
-                        link.rel = 'prefetch';
-                        link.href = url.href;
-                        document.head.appendChild(link);
-                    } catch {}
-                };
-                document.addEventListener('pointerenter', maybePrefetch, true);
-                document.addEventListener('touchstart', maybePrefetch, { passive: true, capture: true });
-            }
         })();
     </script>
     @stack('scripts')

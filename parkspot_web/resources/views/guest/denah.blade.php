@@ -84,11 +84,8 @@
             @endforeach
         </div>
 
-        {{-- JALUR KENDARAAN TENGAH --}}
-        <div class="rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex flex-col items-center justify-center py-4 gap-3 text-[11px] font-medium text-[#71717A]">
-            <span>↑</span>
+        <div class="rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex flex-col items-center justify-center py-4 text-[11px] font-medium text-[#71717A]">
             <span class="[writing-mode:vertical-rl] rotate-180 tracking-widest uppercase">Jalur</span>
-            <span>↓</span>
         </div>
 
         {{-- KOLOM KANAN (SLOT 7–12) --}}

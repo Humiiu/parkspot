@@ -1,19 +1,17 @@
 @extends('layouts.app')
 
-@section('title', 'Jadwal & Audit Shift')
+@section('title', 'Shift')
 
 @section('content')
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
-    {{-- BARIS JUDUL, MALL SWITCHER & TAMBAH JADWAL --}}
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Jadwal &amp; audit shift</h1>
-            <p class="text-xs text-[#71717A] mt-0.5">Kelola jadwal shift resmi petugas, tutup paksa shift darurat, dan periksa selisih kas setor.</p>
+            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Jadwal &amp; shift</h1>
         </div>
         <div class="flex flex-wrap items-center gap-3">
             <form method="GET" action="{{ route('admin.shift') }}" class="flex items-center gap-2">
                 <input type="hidden" name="tab" value="{{ $tab }}">
-                <label for="shift-lokasi" class="text-xs font-medium text-[#52525B]">Lokasi Mall:</label>
+                <label for="shift-lokasi" class="text-xs font-medium text-[#52525B]">Lokasi:</label>
                 <select id="shift-lokasi" name="lokasi" onchange="this.form.submit()"
                         class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-sm font-semibold text-[#18181B] focus:border-[#1B365D] focus:outline-none">
                     @foreach($locations as $lid => $loc)
@@ -33,24 +31,22 @@
         </div>
     </div>
 
-    {{-- 2 SUB-TAB RESMI D3 --}}
     <div class="flex items-center gap-7 border-b border-[#E4E4E7]">
         <a href="{{ route('admin.shift', ['lokasi' => $activeLocId, 'tab' => 'berjalan']) }}"
            class="pb-3 text-sm whitespace-nowrap border-b-[3px] {{ $tab === 'berjalan' ? 'border-[#1B365D] text-[#1B365D] font-bold' : 'border-transparent text-[#52525B] font-medium hover:text-[#18181B]' }}">
-            Shift Berjalan &amp; Jadwal ({{ count($activeShifts) }})
+            Shift Aktif &amp; Jadwal ({{ count($activeShifts) }})
         </a>
         <a href="{{ route('admin.shift', ['lokasi' => $activeLocId, 'tab' => 'riwayat']) }}"
            class="pb-3 text-sm whitespace-nowrap border-b-[3px] {{ $tab === 'riwayat' ? 'border-[#1B365D] text-[#1B365D] font-bold' : 'border-transparent text-[#52525B] font-medium hover:text-[#18181B]' }}">
-            Riwayat &amp; Pemeriksaan Selisih ({{ count($historyShifts) }})
+            Riwayat Shift ({{ count($historyShifts) }})
         </a>
     </div>
 
     @if($tab === 'berjalan')
-        {{-- TABEL SHIFT BERJALAN --}}
         <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
             <div class="px-5 py-4 border-b border-[#E4E4E7] flex items-center justify-between">
-                <h2 class="text-base font-bold text-[#18181B]">Petugas Shift Aktif — {{ $locations[$activeLocId]['nama_lokasi'] ?? $activeLocId }}</h2>
-                <span class="text-xs text-[#71717A]">Baris merah menandakan pembukaan dengan password darurat</span>
+                <h2 class="text-base font-bold text-[#18181B]">Petugas Shift Aktif - {{ $locations[$activeLocId]['nama_lokasi'] ?? $activeLocId }}</h2>
+                <span class="text-xs text-[#71717A]">Baris merah menandakan absen password darurat</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm text-left">
@@ -131,11 +127,10 @@
             </div>
         </div>
     @else
-        {{-- SUB-TAB RIWAYAT & PEMERIKSAAN SELISIH KAS --}}
         <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
             <div class="px-5 py-4 border-b border-[#E4E4E7] flex items-center justify-between">
-                <h2 class="text-base font-bold text-[#18181B]">Riwayat Tutup Shift &amp; Pemeriksaan Selisih Kas</h2>
-                <span class="text-xs text-[#71717A]">Hasil Blind Cash Closing &amp; Tutup Paksa</span>
+                <h2 class="text-base font-bold text-[#18181B]">Riwayat Tutup Shift</h2>
+                <span class="text-xs text-[#71717A]">Pencocokan setoran &amp; tutup paksa</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm text-left">

@@ -21,9 +21,9 @@ class GuestWebController extends Controller
     ) {}
 
     /**
-     * Validasi Anti-IDOR (?t=guest_token) — UJI-11.
+     * Validasi Anti-IDOR (?t=guest_token) dan penolakan karcis selesai (UJI-11 Proposal).
      */
-    protected function loadVerifiedTicket(Request $request, string $idLokasi, string $idParkir): array
+    protected function loadVerifiedTicket(Request $request, string $idLokasi, string $idParkir, bool $rejectCompleted = true): array
     {
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
         if (!is_array($trx)) {
@@ -34,6 +34,10 @@ class GuestWebController extends Controller
         $expected = (string)($trx['guest_token'] ?? '');
         if ($expected === '' || $token === '' || !hash_equals($expected, $token)) {
             abort(403, 'Akses ditolak: tautan karcis tidak sah atau token telah diubah.');
+        }
+
+        if ($rejectCompleted && ($trx['status_parkir'] ?? '') === 'selesai') {
+            abort(403, 'Akses ditolak: transaksi parkir untuk karcis ini sudah selesai.');
         }
 
         return array_merge($trx, ['id_parkir' => $idParkir, 'id_lokasi' => $idLokasi]);

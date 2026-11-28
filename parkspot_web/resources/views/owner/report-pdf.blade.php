@@ -31,10 +31,8 @@
         <p class="title">LAPORAN REKAP PENDAPATAN MULTI-MALL &amp; AUDIT SHIFT — PARKSPOT</p>
         <p class="subtitle">
             Dicetak: {{ $report['generated_at'] }}
-            &nbsp;|&nbsp; Filter Lokasi: {{ $report['filter_lokasi'] === 'ALL' ? 'Semua Mall' : ($report['locations'][$report['filter_lokasi']]['nama_lokasi'] ?? $report['filter_lokasi']) }}
-            @if(!empty($report['filter_tanggal']))
-                &nbsp;|&nbsp; Tanggal: {{ $report['filter_tanggal'] }}
-            @endif
+            &nbsp;|&nbsp; Lokasi: {{ $report['filter_lokasi'] === 'ALL' ? 'Semua Lokasi' : ($report['locations'][$report['filter_lokasi']]['nama_lokasi'] ?? $report['filter_lokasi']) }}
+            &nbsp;|&nbsp; Periode: {{ $report['periode_label'] ?? 'Semua Waktu' }}
         </p>
     </div>
 
@@ -99,7 +97,7 @@
         </tbody>
     </table>
 
-    <h2>2. Audit Tutup Shift (Blind Cash Closing)</h2>
+    <h2>2. Audit Shift</h2>
     <table class="data">
         <thead>
             <tr>

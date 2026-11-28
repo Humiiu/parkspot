@@ -100,7 +100,7 @@ class ParkingService
             }
         }
 
-        \Illuminate\Support\Facades\Cache::put($syncKey, true, 15);
+        \Illuminate\Support\Facades\Cache::put($syncKey, true, 30);
         return ['cancelled' => $cancelled, 'activated_orange' => $activatedOrange];
     }
 

@@ -1,14 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Jadwal & Tutup Paksa Shift')
+@section('title', 'Shift')
 
 @section('content')
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
-    {{-- BARIS JUDUL, FILTER MALL & TAMBAH JADWAL --}}
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Jadwal &amp; tutup shift</h1>
-            <p class="text-xs text-[#71717A] mt-0.5">Pantau shift aktif lintas mall, atur jadwal tugas petugas, atau lakukan tutup paksa shift darurat.</p>
+            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Jadwal &amp; shift</h1>
         </div>
 
         <div class="flex flex-wrap items-center gap-3">

@@ -12,12 +12,12 @@
         $bgClass = 'bg-[#FFF7ED] border-[#FB923C]';
         $codeClass = 'text-[#C2410C]';
         $dotClass = 'bg-[#EA580C]';
-        $statusText = 'Booking H-30m';
+        $statusText = 'Booking';
     } elseif ($isOverstay) {
         $bgClass = 'bg-[#FEE2E2] border-[#DC2626]';
         $codeClass = 'text-[#991B1B]';
         $dotClass = 'bg-[#DC2626]';
-        $statusText = 'Terisi · Overstay';
+        $statusText = 'Lewat Waktu';
     } else {
         $bgClass = 'bg-[#FEF2F2] border-[#F87171]';
         $codeClass = 'text-[#B91C1C]';
@@ -31,7 +31,7 @@
         <span class="font-mono text-base font-bold leading-none {{ $codeClass }}">{{ $slot['id_slot'] ?? '-' }}</span>
         @if($isOverstay)
             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#DC2626] text-white leading-none">
-                Overstay
+                Lewat Waktu
             </span>
         @else
             <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-0.5 {{ $dotClass }}"></span>
@@ -40,14 +40,13 @@
 
     <div class="mt-2 space-y-1">
         @if($status === 'hijau')
-            <div class="text-xs font-medium text-[#15803D]">Tersedia</div>
-            <div class="text-[11px] text-[#71717A]">Siap ditempati</div>
+            <div class="text-xs font-medium text-[#15803D]">Kosong</div>
         @elseif($status === 'oranye')
             @if($showPlate && !empty($slot['plat_formatted']))
                 <div class="font-mono text-xs font-bold text-[#18181B] truncate">{{ $slot['plat_formatted'] }}</div>
             @endif
             <div class="text-[11px] font-medium text-[#C2410C]">
-                Booking {{ !empty($slot['waktu_booking_short']) ? '· ' . $slot['waktu_booking_short'] : 'H-30m' }}
+                Booking {{ !empty($slot['waktu_booking_short']) ? $slot['waktu_booking_short'] : '' }}
             </div>
         @else
             @if($showPlate && !empty($slot['plat_formatted']))

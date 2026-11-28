@@ -55,8 +55,14 @@ Route::prefix('admin')->name('admin.')->middleware('parkspot.role:admin')->group
     Route::post('/master/lokasi/{idLokasi}/toggle', [AdminWebController::class, 'toggleLokasi'])->name('master.lokasi.toggle');
     Route::post('/master/tarif', [AdminWebController::class, 'saveTarif'])->name('master.tarif');
     Route::post('/master/reset-plat', [AdminWebController::class, 'resetPlate'])->name('master.reset_plat');
+    Route::post('/master/kendaraan', [AdminWebController::class, 'saveVehicle'])->name('master.kendaraan');
+    Route::post('/master/kendaraan/delete', [AdminWebController::class, 'deleteVehicle'])->name('master.kendaraan.delete');
     Route::post('/master/area', [AdminWebController::class, 'createArea'])->name('master.area');
+    Route::post('/master/area/{idArea}/update', [AdminWebController::class, 'updateArea'])->name('master.area.update');
+    Route::post('/master/area/{idArea}/toggle', [AdminWebController::class, 'toggleArea'])->name('master.area.toggle');
     Route::post('/master/zona', [AdminWebController::class, 'createZona'])->name('master.zona');
+    Route::post('/master/zona/{idZona}/update', [AdminWebController::class, 'updateZona'])->name('master.zona.update');
+    Route::post('/master/zona/{idZona}/toggle', [AdminWebController::class, 'toggleZona'])->name('master.zona.toggle');
     Route::post('/master/user', [AdminWebController::class, 'saveUser'])->name('master.user');
 
     Route::get('/shift', [AdminWebController::class, 'showShift'])->name('shift');

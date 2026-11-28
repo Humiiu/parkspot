@@ -136,6 +136,9 @@ class AdminWebController extends Controller
         $zones = [];
         $slots = [];
         $locationStats = [];
+        $vehicles = [];
+        $searchPlate = trim((string)$request->query('cari_plat', ''));
+        $users = $boot['master_user'] ?? [];
 
         if ($tab === 'lokasi-tarif') {
             $batchPaths = ["master_tarif/{$activeLocId}"];
@@ -163,36 +166,41 @@ class AdminWebController extends Controller
             $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
             $zones = $this->firebase->get("master_zona_parkir/{$activeLocId}") ?? [];
             $slots = $this->firebase->get("master_slot_parkir/{$activeLocId}") ?? [];
-        }
+        } elseif ($tab === 'kendaraan') {
+            $vehBoot = $this->firebase->getMany(['master_kendaraan', 'master_user_kendaraan']);
+            $rawVeh = $vehBoot['master_kendaraan'] ?? [];
+            $relAll = $vehBoot['master_user_kendaraan'] ?? [];
+            $cleanFilter = $searchPlate !== '' ? FirebaseService::normalizePlate($searchPlate) : '';
 
-        $users = $boot['master_user'] ?? [];
-
-        // Cari kepemilikan pelat untuk fitur Reset Pelat Anti-Troll (UJI-13)
-        $searchPlate = trim((string)$request->query('cari_plat', ''));
-        $foundPlate = null;
-        if ($searchPlate !== '') {
-            $clean = FirebaseService::normalizePlate($searchPlate);
-            $veh = $this->firebase->get("master_kendaraan/{$clean}");
-            if (is_array($veh)) {
-                $relAll = $this->firebase->get('master_user_kendaraan') ?? [];
-                $linked = [];
-                foreach ($relAll as $r) {
-                    if (is_array($r) && ($r['plat_nomor_clean'] ?? '') === $clean && !empty($r['status_aktif'])) {
-                        $uInfo = $users[$r['id_user'] ?? ''] ?? [];
-                        $linked[] = [
-                            'nama' => $uInfo['nama_lengkap'] ?? ($r['id_user'] ?? '-'),
-                            'peran' => $r['peran_akses'] ?? 'family',
-                        ];
-                    }
+            $linksByPlate = [];
+            foreach ($relAll as $r) {
+                if (is_array($r) && !empty($r['status_aktif'])) {
+                    $p = $r['plat_nomor_clean'] ?? '';
+                    $uInfo = $users[$r['id_user'] ?? ''] ?? [];
+                    $linksByPlate[$p][] = [
+                        'id_user' => $r['id_user'] ?? '',
+                        'nama' => $uInfo['nama_lengkap'] ?? ($r['id_user'] ?? '-'),
+                        'peran' => $r['peran_akses'] ?? 'family',
+                    ];
                 }
-                $ownerInfo = !empty($veh['id_owner_utama']) ? ($users[$veh['id_owner_utama']] ?? []) : [];
-                $foundPlate = array_merge($veh, [
+            }
+
+            foreach ($rawVeh as $platKey => $v) {
+                if (!is_array($v)) continue;
+                $clean = $v['plat_nomor_clean'] ?? $platKey;
+                if ($cleanFilter !== '' && !str_contains($clean, $cleanFilter)) continue;
+                $ownerId = $v['id_owner_utama'] ?? '';
+                $ownerInfo = $ownerId !== '' ? ($users[$ownerId] ?? []) : [];
+                $linked = $linksByPlate[$clean] ?? [];
+                $vehicles[] = array_merge($v, [
+                    'plat_nomor_clean' => $clean,
                     'plat_formatted' => FirebaseService::formatPlate($clean),
-                    'owner_nama' => $ownerInfo['nama_lengkap'] ?? ($veh['id_owner_utama'] ?: 'Belum diklaim (Tamu)'),
+                    'owner_nama' => $ownerInfo['nama_lengkap'] ?? ($ownerId !== '' ? $ownerId : 'Tamu'),
                     'linked_count' => count($linked),
                     'linked_users' => $linked,
                 ]);
             }
+            usort($vehicles, fn($a, $b) => strcmp($a['plat_nomor_clean'], $b['plat_nomor_clean']));
         }
 
         return view('admin.master', [
@@ -206,8 +214,8 @@ class AdminWebController extends Controller
             'zones' => $zones,
             'slots' => $slots,
             'users' => $users,
+            'vehicles' => $vehicles,
             'searchPlate' => $searchPlate,
-            'foundPlate' => $foundPlate,
         ]);
     }
 
@@ -227,7 +235,7 @@ class AdminWebController extends Controller
     {
         $status = $request->boolean('status_aktif');
         $this->masterData->toggleLokasiStatus($idLokasi, $status, $this->currentUser());
-        return back()->with('success', 'Status lokasi mal diperbarui (Soft Delete).');
+        return back()->with('success', 'Status lokasi mal berhasil diperbarui.');
     }
 
     public function saveTarif(Request $request): RedirectResponse
@@ -258,7 +266,38 @@ class AdminWebController extends Controller
         if (!$res['success']) {
             return back()->with('error', $res['message']);
         }
-        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'] ?? 'LOC_BXC', 'tab' => 'lokasi-tarif'])
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'] ?? 'LOC_BXC', 'tab' => 'kendaraan'])
+            ->with('success', $res['message']);
+    }
+
+    public function saveVehicle(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'plat_nomor' => 'required|string|max:24',
+            'jenis_kendaraan' => 'required|in:mobil,motor',
+            'warna' => 'nullable|string|max:40',
+            'id_owner_utama' => 'nullable|string|max:60',
+            'id_lokasi' => 'nullable|string',
+        ]);
+        $res = $this->masterData->saveVehicleByAdmin($validated, $this->currentUser(), $validated['id_lokasi'] ?? 'GLOBAL');
+        if (!$res['success']) {
+            return back()->withInput()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'] ?? 'LOC_BXC', 'tab' => 'kendaraan'])
+            ->with('success', $res['message']);
+    }
+
+    public function deleteVehicle(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'plat_nomor' => 'required|string|max:24',
+            'id_lokasi' => 'nullable|string',
+        ]);
+        $res = $this->masterData->deleteVehicleByAdmin($validated['plat_nomor'], $this->currentUser(), $validated['id_lokasi'] ?? 'GLOBAL');
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'] ?? 'LOC_BXC', 'tab' => 'kendaraan'])
             ->with('success', $res['message']);
     }
 
@@ -270,7 +309,32 @@ class AdminWebController extends Controller
         ]);
         $this->masterData->createArea($validated['id_lokasi'], $validated['nama_area'], $this->currentUser());
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Area/lantai baru berhasil ditambahkan.');
+            ->with('success', 'Area baru berhasil ditambahkan.');
+    }
+
+    public function updateArea(Request $request, string $idArea): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'nama_area' => 'required|string|max:80',
+        ]);
+        $res = $this->masterData->updateArea($validated['id_lokasi'], $idArea, $validated['nama_area'], $this->currentUser());
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
+            ->with('success', 'Data area berhasil diperbarui.');
+    }
+
+    public function toggleArea(Request $request, string $idArea): RedirectResponse
+    {
+        $validated = $request->validate(['id_lokasi' => 'required|string']);
+        $res = $this->masterData->toggleAreaStatus($validated['id_lokasi'], $idArea, $request->boolean('status_aktif'), $this->currentUser());
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
+            ->with('success', 'Status area diperbarui.');
     }
 
     public function createZona(Request $request): RedirectResponse
@@ -296,7 +360,34 @@ class AdminWebController extends Controller
             return back()->with('error', $res['message']);
         }
         return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
-            ->with('success', 'Zona & slot parkir (Grid 2×6) berhasil ditambahkan.');
+            ->with('success', 'Zona dan slot parkir berhasil ditambahkan.');
+    }
+
+    public function updateZona(Request $request, string $idZona): RedirectResponse
+    {
+        $validated = $request->validate([
+            'id_lokasi' => 'required|string',
+            'id_area' => 'required|string',
+            'nama_zona' => 'required|string|max:100',
+            'prioritas_jarak_lobby' => 'required|integer|min:1|max:20',
+        ]);
+        $res = $this->masterData->updateZona($validated['id_lokasi'], $idZona, $validated, $this->currentUser());
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
+            ->with('success', 'Data zona berhasil diperbarui.');
+    }
+
+    public function toggleZona(Request $request, string $idZona): RedirectResponse
+    {
+        $validated = $request->validate(['id_lokasi' => 'required|string']);
+        $res = $this->masterData->toggleZonaStatus($validated['id_lokasi'], $idZona, $request->boolean('status_aktif'), $this->currentUser());
+        if (!$res['success']) {
+            return back()->with('error', $res['message']);
+        }
+        return redirect()->route('admin.master', ['lokasi' => $validated['id_lokasi'], 'tab' => 'area-slot'])
+            ->with('success', 'Status zona diperbarui.');
     }
 
     public function saveUser(Request $request): RedirectResponse
@@ -387,7 +478,10 @@ class AdminWebController extends Controller
             'jam_selesai' => 'required|string',
             'tanggal_tugas' => 'required|date',
         ]);
-        $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
+        $res = $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
+        if (empty($res['success'])) {
+            return back()->with('error', $res['message'] ?? 'Gagal menyimpan jadwal shift.');
+        }
         return redirect()->route('admin.shift', ['lokasi' => $validated['id_lokasi']])
             ->with('success', 'Jadwal shift petugas berhasil ditambahkan.');
     }
@@ -423,6 +517,7 @@ class AdminWebController extends Controller
 
         $filterLokasi = $request->query('lokasi', 'ALL');
         $filterKategori = $request->query('kategori', 'ALL');
+        $filterTanggal = trim((string)$request->query('tanggal', ''));
         $onlyAnomaly = $request->boolean('anomali');
         $search = strtolower(trim((string)$request->query('q', '')));
 
@@ -444,6 +539,7 @@ class AdminWebController extends Controller
 
                 if ($onlyAnomaly && !$isAnomaly) continue;
                 if ($filterKategori !== 'ALL' && $aksi !== $filterKategori) continue;
+                if ($filterTanggal !== '' && substr((string)($log['created_at'] ?? ''), 0, 10) !== $filterTanggal) continue;
 
                 $payload = json_decode((string)($log['detail_payload'] ?? '{}'), true) ?: [];
                 $pesan = $payload['pesan'] ?? ($log['detail_payload'] ?? '-');
@@ -484,6 +580,7 @@ class AdminWebController extends Controller
             'anomalyCount' => $anomalyCount,
             'filterLokasi' => $filterLokasi,
             'filterKategori' => $filterKategori,
+            'filterTanggal' => $filterTanggal,
             'onlyAnomaly' => $onlyAnomaly,
             'search' => $search,
         ]);

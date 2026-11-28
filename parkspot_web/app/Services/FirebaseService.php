@@ -52,8 +52,8 @@ class FirebaseService
         'log_aktivitas',
     ];
 
-    protected const MASTER_CACHE_TTL = 120;
-    protected const OPERATIONAL_CACHE_TTL = 10;
+    protected const MASTER_CACHE_TTL = 300;
+    protected const OPERATIONAL_CACHE_TTL = 30;
 
     public function __construct()
     {
@@ -142,7 +142,8 @@ class FirebaseService
     }
 
     /**
-     * Coba baca data dari Laravel Cache (master 120s / operasional 10s, termasuk sub-path dari parent).
+     * Coba baca data dari Laravel Cache (master 300s / operasional 30s, termasuk nilai null & sub-path).
+     * Nilai dibungkus ['v' => $data] agar node kosong (null) tidak dianggap cache miss oleh Laravel.
      */
     protected function readFromPersistentCache(string $cleanPath, bool &$hit): mixed
     {
@@ -151,12 +152,11 @@ class FirebaseService
             return null;
         }
 
-        $sentinel = '__FB_MISS__';
-        $exact = Cache::get($this->cacheKey($cleanPath), $sentinel);
-        if ($exact !== $sentinel) {
+        $exact = Cache::get($this->cacheKey($cleanPath));
+        if (is_array($exact) && array_key_exists('v', $exact)) {
             $hit = true;
-            $this->memoryCache[$cleanPath] = $exact;
-            return $exact;
+            $this->memoryCache[$cleanPath] = $exact['v'];
+            return $exact['v'];
         }
 
         // Untuk path yang punya parent (mis. trx_parkir/LOC_BXC/TRX-01 -> cek trx_parkir/LOC_BXC)
@@ -164,9 +164,10 @@ class FirebaseService
         $minDepth = $this->isPartitionedOperational($cleanPath) ? 2 : 1;
         for ($i = count($segments) - 1; $i >= $minDepth; $i--) {
             $parent = implode('/', array_slice($segments, 0, $i));
-            $parentVal = Cache::get($this->cacheKey($parent), $sentinel);
-            if ($parentVal !== $sentinel) {
+            $parentBox = Cache::get($this->cacheKey($parent));
+            if (is_array($parentBox) && array_key_exists('v', $parentBox)) {
                 $hit = true;
+                $parentVal = $parentBox['v'];
                 $this->memoryCache[$parent] = $parentVal;
                 $cursor = $parentVal;
                 foreach (array_slice($segments, $i) as $seg) {
@@ -184,13 +185,13 @@ class FirebaseService
     }
 
     /**
-     * Simpan hasil GET ke cache lokal sesuai TTL (master 120s / operasional 10s).
+     * Simpan hasil GET ke cache lokal sesuai TTL dalam pembungkus ['v' => $data].
      */
     protected function storeInPersistentCache(string $cleanPath, mixed $data): void
     {
         $ttl = $this->cacheTtlFor($cleanPath);
         if ($ttl > 0) {
-            Cache::put($this->cacheKey($cleanPath), $data, $ttl);
+            Cache::put($this->cacheKey($cleanPath), ['v' => $data], $ttl);
         }
     }
 
@@ -283,7 +284,7 @@ class FirebaseService
             try {
                 $responses = Http::pool(function (Pool $pool) use ($toFetch) {
                     foreach ($toFetch as $clean => $url) {
-                        $pool->as($clean)->timeout(10)->get($url);
+                        $pool->as($clean)->connectTimeout(3)->timeout(5)->get($url);
                     }
                 });
 
@@ -332,7 +333,7 @@ class FirebaseService
         }
 
         try {
-            $response = Http::timeout(10)->get($this->buildUrl($clean, $query));
+            $response = Http::connectTimeout(3)->timeout(5)->get($this->buildUrl($clean, $query));
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -358,7 +359,7 @@ class FirebaseService
     {
         $this->invalidateCache($path);
         try {
-            $response = Http::timeout(10)->put($this->buildUrl($path), $data);
+            $response = Http::connectTimeout(3)->timeout(5)->put($this->buildUrl($path), $data);
             if (!$response->successful()) {
                 Log::warning("Firebase SET failed on {$path}: " . $response->body());
             }
@@ -376,7 +377,7 @@ class FirebaseService
     {
         $this->invalidateCache($path);
         try {
-            $response = Http::timeout(10)->patch($this->buildUrl($path), $data);
+            $response = Http::connectTimeout(3)->timeout(5)->patch($this->buildUrl($path), $data);
             if (!$response->successful()) {
                 Log::warning("Firebase UPDATE failed on {$path}: " . $response->body());
             }
@@ -394,7 +395,7 @@ class FirebaseService
     {
         $this->invalidateCache($path);
         try {
-            $response = Http::timeout(10)->post($this->buildUrl($path), $data);
+            $response = Http::connectTimeout(3)->timeout(5)->post($this->buildUrl($path), $data);
 
             if ($response->successful()) {
                 $result = $response->json();
@@ -415,7 +416,7 @@ class FirebaseService
     {
         $this->invalidateCache($path);
         try {
-            $response = Http::timeout(10)->delete($this->buildUrl($path));
+            $response = Http::connectTimeout(3)->timeout(5)->delete($this->buildUrl($path));
             return $response->successful();
         } catch (\Throwable $e) {
             Log::error("Firebase DELETE exception on {$path}: " . $e->getMessage());

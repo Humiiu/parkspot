@@ -1,20 +1,18 @@
 @extends('layouts.app')
 
-@section('title', 'Rekap Pendapatan & Audit Shift')
+@section('title', 'Rekap')
 
 @section('content')
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
-    {{-- BARIS JUDUL, FILTER & EKSPOR PDF / EXCEL --}}
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Rekap pendapatan &amp; audit shift</h1>
-            <p class="text-xs text-[#71717A] mt-0.5">Ringkasan pendapatan lintas mall (Tunai vs QRIS) serta pemeriksaan selisih setor kas petugas.</p>
+            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Rekap pendapatan</h1>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
             <form method="GET" action="{{ route('owner.rekap') }}" class="flex flex-wrap items-center gap-2">
                 <select name="lokasi" onchange="this.form.submit()" class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
-                    <option value="ALL" {{ $report['filter_lokasi'] === 'ALL' ? 'selected' : '' }}>Semua Mall</option>
+                    <option value="ALL" {{ $report['filter_lokasi'] === 'ALL' ? 'selected' : '' }}>Semua Lokasi</option>
                     @foreach($report['locations'] as $lid => $loc)
                         @if(is_array($loc))
                             <option value="{{ $lid }}" {{ $report['filter_lokasi'] === $lid ? 'selected' : '' }}>
@@ -23,23 +21,29 @@
                         @endif
                     @endforeach
                 </select>
-                <input type="date" name="tanggal" value="{{ $report['filter_tanggal'] }}" onchange="this.form.submit()"
+                <input type="date" name="tanggal_mulai" value="{{ $report['filter_tanggal_mulai'] ?? '' }}" title="Tanggal mulai"
                        class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
-                @if($report['filter_tanggal'])
+                <span class="text-xs text-[#71717A]">s.d.</span>
+                <input type="date" name="tanggal_selesai" value="{{ $report['filter_tanggal_selesai'] ?? '' }}" title="Tanggal selesai"
+                       class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
+                <button type="submit" class="h-10 px-3.5 rounded-lg border border-[#D4D4D8] bg-white hover:bg-[#FAFAF9] text-xs font-semibold text-[#18181B] cursor-pointer">
+                    Terapkan
+                </button>
+                @if(!empty($report['filter_tanggal_mulai']) || !empty($report['filter_tanggal_selesai']))
                     <a href="{{ route('owner.rekap', ['lokasi' => $report['filter_lokasi']]) }}"
                        class="h-10 px-3 rounded-lg border border-[#D4D4D8] bg-white text-xs font-semibold text-[#52525B] inline-flex items-center hover:bg-[#FAFAF9]">
-                        Reset Tgl
+                        Reset
                     </a>
                 @endif
             </form>
 
-            <a href="{{ route('owner.rekap.pdf', ['lokasi' => $report['filter_lokasi'], 'tanggal' => $report['filter_tanggal']]) }}"
+            <a href="{{ route('owner.rekap.pdf', ['lokasi' => $report['filter_lokasi'], 'tanggal_mulai' => $report['filter_tanggal_mulai'] ?? '', 'tanggal_selesai' => $report['filter_tanggal_selesai'] ?? '']) }}"
                class="h-10 px-4 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition">
                 <span>Ekspor PDF</span>
             </a>
-            <a href="{{ route('owner.rekap.excel', ['lokasi' => $report['filter_lokasi'], 'tanggal' => $report['filter_tanggal']]) }}"
+            <a href="{{ route('owner.rekap.excel', ['lokasi' => $report['filter_lokasi'], 'tanggal_mulai' => $report['filter_tanggal_mulai'] ?? '', 'tanggal_selesai' => $report['filter_tanggal_selesai'] ?? '']) }}"
                class="h-10 px-4 rounded-lg bg-white hover:bg-[#F0FDF4] text-[#15803D] border border-[#86EFAC] text-xs font-semibold inline-flex items-center gap-1.5 transition">
-                <span>Ekspor Excel (.xlsx)</span>
+                <span>Ekspor Excel</span>
             </a>
         </div>
     </div>
@@ -126,15 +130,14 @@
         </div>
     </div>
 
-    {{-- TABEL 2: AUDIT TUTUP SHIFT (BLIND CASH CLOSING) --}}
     <div class="rounded-xl bg-white border border-[#E4E4E7] overflow-hidden">
         <div class="px-5 py-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2">
             <div>
-                <h2 class="text-base font-bold text-[#18181B]">Audit Tutup Shift (Blind Cash Closing)</h2>
-                <p class="text-xs text-[#71717A]">Baris merah menandakan selisih kas setor, absen buka darurat, atau penutupan paksa shift.</p>
+                <h2 class="text-base font-bold text-[#18181B]">Audit Shift</h2>
+                <p class="text-xs text-[#71717A]">Baris merah menandakan selisih kas, absen darurat, atau tutup paksa.</p>
             </div>
             <a href="{{ route('owner.shift') }}" class="text-xs font-semibold text-[#1B365D] hover:underline">
-                Kelola Shift Aktif ({{ count($report['active_shifts']) }}) →
+                Kelola Shift Aktif ({{ count($report['active_shifts']) }})
             </a>
         </div>
         <div class="overflow-x-auto">

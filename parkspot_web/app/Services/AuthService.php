@@ -40,7 +40,7 @@ class AuthService
         }
 
         if (!$foundUser) {
-            return ['success' => false, 'status' => 404, 'message' => 'Email atau username tidak ditemukan.'];
+            return ['success' => false, 'status' => 401, 'message' => 'Username atau password salah.'];
         }
 
         // UJI-10: Akun nonaktif ditolak
@@ -52,7 +52,7 @@ class AuthService
         $valid = ($storedHash !== '' && Hash::check($password, $storedHash)) || ($password === $storedHash);
 
         if (!$valid) {
-            return ['success' => false, 'status' => 401, 'message' => 'Kata sandi tidak sesuai.'];
+            return ['success' => false, 'status' => 401, 'message' => 'Username atau password salah.'];
         }
 
         $lokasiLog = !empty($foundUser['assigned_id_lokasi']) ? $foundUser['assigned_id_lokasi'] : 'GLOBAL';

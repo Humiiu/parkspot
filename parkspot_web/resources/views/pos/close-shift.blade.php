@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Tutup Shift (Blind Cash Closing)')
+@section('title', 'Tutup Shift')
 
 @section('content')
 <div class="flex-1 flex items-center justify-center px-6 lg:px-10 py-10">
@@ -36,8 +36,8 @@
             </div>
 
             <div class="mt-6 rounded-lg bg-[#F7F7F5] border border-[#E4E4E7] p-4 text-xs leading-relaxed text-[#52525B]">
-                <strong>Total uang tunai sistem disembunyikan (Blind Cash Closing).</strong>
-                Hitung uang fisik di laci lalu masukkan nominal sebenarnya. Sistem akan mencocokkan otomatis dan melaporkan ke Admin &amp; Owner jika ada selisih.
+                <strong>Total uang tunai catatan sistem disembunyikan.</strong>
+                Hitung uang fisik di laci lalu masukkan jumlah sebenarnya. Sistem mencocokkan otomatis dan menandai bila ada selisih.
             </div>
         </div>
 
@@ -81,7 +81,7 @@
                     </div>
 
                     <div id="close-verify-nfc">
-                        <input type="text" name="nfc_uid" value="{{ $user['kartu_uid_nfc'] ?? '' }}" placeholder="Tempelkan kartu NFC / isi UID"
+                        <input type="text" name="nfc_uid" value="{{ old('nfc_uid') }}" placeholder="Tempelkan kartu NFC atau masukkan UID"
                                class="w-full h-11 px-3.5 rounded-lg border-[1.5px] border-[#8A8A93] font-mono-tabular text-sm font-bold">
                     </div>
                     <div id="close-verify-pass" class="hidden">

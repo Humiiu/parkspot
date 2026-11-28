@@ -12,13 +12,40 @@ class ExportService
     public function __construct(protected FirebaseService $firebase) {}
 
     /**
-     * Bangun data rekap pendapatan multi-mall (Tunai vs QRIS) + Audit Blind Cash Closing untuk Owner.
+     * Bangun data rekap pendapatan multi-mall (Tunai vs QRIS) + Audit Shift untuk Owner.
+     * Mendukung filter rentang tanggal (tanggal_mulai s.d. tanggal_selesai) sesuai Soal P2 & Proposal 3.12.
      */
-    public function buildOwnerReport(?string $filterLokasi = 'ALL', ?string $filterTanggal = null): array
-    {
+    public function buildOwnerReport(
+        ?string $filterLokasi = 'ALL',
+        ?string $tanggalMulai = null,
+        ?string $tanggalSelesai = null
+    ): array {
         $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
         $locations = $boot['master_lokasi'] ?? [];
         $users = $boot['master_user'] ?? [];
+
+        $tglStart = $tanggalMulai ? trim($tanggalMulai) : '';
+        $tglEnd = $tanggalSelesai ? trim($tanggalSelesai) : '';
+        if ($tglStart !== '' && $tglEnd !== '' && $tglStart > $tglEnd) {
+            [$tglStart, $tglEnd] = [$tglEnd, $tglStart];
+        }
+
+        $inDateRange = static function (string $isoOrDate) use ($tglStart, $tglEnd): bool {
+            if ($tglStart === '' && $tglEnd === '') {
+                return true;
+            }
+            $date = substr($isoOrDate, 0, 10);
+            if ($date === '') {
+                return false;
+            }
+            if ($tglStart !== '' && $date < $tglStart) {
+                return false;
+            }
+            if ($tglEnd !== '' && $date > $tglEnd) {
+                return false;
+            }
+            return true;
+        };
 
         $targetLocations = ($filterLokasi && $filterLokasi !== 'ALL' && isset($locations[$filterLokasi]))
             ? [$filterLokasi => $locations[$filterLokasi]]
@@ -55,10 +82,8 @@ class ExportService
 
             foreach ($trxList as $t) {
                 if (!is_array($t) || ($t['status_parkir'] ?? '') !== 'selesai') continue;
-                if ($filterTanggal) {
-                    $tglKeluar = substr((string)($t['waktu_keluar'] ?? ''), 0, 10);
-                    if ($tglKeluar !== $filterTanggal) continue;
-                }
+                if (!$inDateRange((string)($t['waktu_keluar'] ?? ''))) continue;
+
                 $biaya = (int)($t['biaya_total'] ?? 0);
                 $qrisPart = min($biaya, (int)($t['nominal_bayar_qris'] ?? 0));
                 $tunaiPart = (($t['status_bayar'] ?? '') === 'lunas_qris') ? 0 : max(0, $biaya - $qrisPart);
@@ -92,12 +117,9 @@ class ExportService
                 if (($shf['status_shift'] ?? '') === 'aktif') {
                     $activeShifts[] = $enriched;
                 } else {
-                    // Tambahkan juga pendapatan historis shift jika trx tidak terfilter
-                    if ($mallTrxCount === 0 && !$filterTanggal) {
-                        $mallTunai += (int)($shf['total_tunai_sistem'] ?? 0);
-                        $mallQris += (int)($shf['total_qris_sistem'] ?? 0);
-                        $mallTrxCount += (int)($shf['total_transaksi_keluar'] ?? 0);
-                    }
+                    $refTime = (string)($shf['waktu_tutup'] ?: ($shf['waktu_buka'] ?? ''));
+                    if (!$inDateRange($refTime)) continue;
+
                     if ($isFlagged) {
                         $mallAnomali++;
                         $totalAnomali++;
@@ -126,10 +148,21 @@ class ExportService
         // Urutkan audit shift terbaru di atas
         usort($auditShifts, fn($a, $b) => strcmp((string)($b['waktu_tutup'] ?? ''), (string)($a['waktu_tutup'] ?? '')));
 
+        $periodeLabel = 'Semua Waktu';
+        if ($tglStart !== '' && $tglEnd !== '') {
+            $periodeLabel = $tglStart === $tglEnd ? $tglStart : "{$tglStart} s.d. {$tglEnd}";
+        } elseif ($tglStart !== '') {
+            $periodeLabel = "Mulai {$tglStart}";
+        } elseif ($tglEnd !== '') {
+            $periodeLabel = "Sampai {$tglEnd}";
+        }
+
         return [
             'generated_at' => Carbon::now('Asia/Jakarta')->format('d M Y H:i') . ' WIB',
             'filter_lokasi' => $filterLokasi ?: 'ALL',
-            'filter_tanggal' => $filterTanggal ?: '',
+            'filter_tanggal_mulai' => $tglStart,
+            'filter_tanggal_selesai' => $tglEnd,
+            'periode_label' => $periodeLabel,
             'kpi' => [
                 'total_pendapatan' => $totalPendapatan,
                 'total_tunai' => $totalTunai,
@@ -166,8 +199,8 @@ class ExportService
         $writer = new Writer();
         $writer->openToFile($tempPath);
 
-        $writer->addRow(Row::fromValues(['LAPORAN REKAP PENDAPATAN MULTI-MALL & AUDIT SHIFT — PARKSPOT']));
-        $writer->addRow(Row::fromValues(['Dicetak pada:', $report['generated_at'], 'Filter Lokasi:', $report['filter_lokasi']]));
+        $writer->addRow(Row::fromValues(['LAPORAN REKAP PENDAPATAN & AUDIT SHIFT — PARKSPOT']));
+        $writer->addRow(Row::fromValues(['Dicetak pada:', $report['generated_at'], 'Filter Lokasi:', $report['filter_lokasi'], 'Periode:', $report['periode_label'] ?? 'Semua Waktu']));
         $writer->addRow(Row::fromValues([]));
 
         // Bagian 1: Ringkasan Per Mall

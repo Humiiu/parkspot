@@ -75,7 +75,7 @@
     <div class="space-y-2.5">
         <a href="{{ route('receipt.pdf', [($trx['status_parkir'] ?? '') === 'selesai' ? 'exit' : 'entry', $trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"
            class="w-full h-11 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-sm font-semibold flex items-center justify-center transition">
-            Unduh Struk PDF (58mm)
+            Unduh Struk PDF
         </a>
         @if(($trx['status_parkir'] ?? '') !== 'selesai')
             <a href="{{ route('guest.denah', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"

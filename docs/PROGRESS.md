@@ -155,6 +155,12 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
    - [x] Implementasi Master Jadwal Shift, Tutup Paksa Shift, Absensi Kasir Opsi B (NFC HP / Password Darurat + 3 pengaman), & Blind Cash Closing.
    - [x] Implementasi UI Web lengkap 4 peran sesuai OpenPencil `v2` & Proposal UKK (Role 1 Petugas POS `A0–A4`, Role 2 Guest Mobile `B1–B3b` + Anti-IDOR, Role 4 Admin `D1–D4`, Role 5 Owner `E1–E2` + Ekspor PDF A4 & Excel `.xlsx` OpenSpout) + REST API v1 untuk Mobile Flutter.
    - [x] Verifikasi otomatis Vite build, PHP lint 28 file (0 error), Blade compile, dan PHPUnit `ParkSpotWebSmokeTest` terhadap live Firebase RTDB.
+   - [x] **Pematangan Tahap P0 Siap Uji (29 November 2026 — ~74% Progres Riil):**
+     - Perbaikan *null cache miss* di `FirebaseService` (`['v' => $data]`, TTL `30s`/`300s`, timeout `5s`/`4s`), penghapusan `speculationrules` hover-prefetch penyebab macet `php artisan serve` single-threaded, dan *non-blocking* Google Fonts → pindah halaman turun ke **~83 ms** (live server).
+     - Penghapusan total 7 node lama `tb_*` & seluruh data operasional dummy (`trx_parkir`, `trx_shift_petugas`, `log_aktivitas`, `master_kendaraan`, `idx_active_plate`, `master_jadwal_shift`), reset semua slot ke **100% hijau kosong**, dan hanya menyisakan 3 akun inti (`admin`, `owner`, `petugas`) + master lokasi/area/zona/tarif.
+     - Penutupan celah Soal UKK Paket 2 & Proposal (`UJI-01`–`UJI-23`): tambah **CRUD Kendaraan** Admin (`Master -> Kendaraan`), **Edit & Nonaktifkan** Lokasi/Area/Zona, validasi **anti-bentrok jadwal shift**, **filter tanggal** & sinkronisasi kategori **Log Aktivitas** (`"Tidak ada aktivitas"`), **filter rentang tanggal** Rekap Owner (termasuk PDF & Excel), serta penolakan karcis selesai (`UJI-11`).
+     - Pembersihan total UI dari *AI slop*, emoji acak, link uji hardcoded, jargon Inggris, dan label bertele-tele (0 sisa temuan scan) sesuai bahasa Proposal UKK.
+     - Verifikasi end-to-end `ParkSpotWebSmokeTest` (**85 assertions PASS**) dari *empty state* + *auto-cleanup* kembali ke *Real App State*.
 3. **Tahap 3: Penyesuaian Aplikasi Mobile Flutter (`parkspot_mobile`)**
    - Tambah layar pemilih Mall (Multi-Mall Switcher).
    - Tampilan denah 12 slot per zona berbasis grid 2x6.

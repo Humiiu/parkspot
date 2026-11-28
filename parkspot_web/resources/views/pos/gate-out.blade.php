@@ -17,11 +17,11 @@
                 </a>
             </div>
             <div class="flex items-center gap-4 pb-2.5 text-xs text-[#52525B]">
-                <span class="font-medium text-[#18181B]">🔒 {{ $lokasi['nama_lokasi'] ?? '-' }}</span>
+                <span class="font-medium text-[#18181B]">{{ $lokasi['nama_lokasi'] ?? '-' }}</span>
                 <span class="flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-[#16A34A]"></span>
                     <strong class="text-[#18181B]">{{ $jadwal['nama_shift'] ?? 'Shift Aktif' }}</strong>
-                    <span>· {{ ($jadwal['jam_mulai'] ?? '07:00') }}–{{ ($jadwal['jam_selesai'] ?? '15:00') }}</span>
+                    <span>{{ ($jadwal['jam_mulai'] ?? '07:00') }}-{{ ($jadwal['jam_selesai'] ?? '15:00') }}</span>
                 </span>
             </div>
         </div>
@@ -38,11 +38,11 @@
                         Pindai QR
                     </button>
                     <input type="text" name="q" value="{{ $lookupQuery }}" autofocus
-                           placeholder="Scan ID Tiket / ketik pelat (misal B 1234 ABC)"
+                           placeholder="Pindai QR tiket atau ketik pelat nomor"
                            class="flex-1 h-14 px-4 rounded-lg border-2 border-[#18181B] bg-white font-mono-tabular text-xl font-bold uppercase text-[#18181B] focus:outline-none">
                 </form>
                 <p class="text-xs text-[#52525B]">
-                    Karcis kertas hilang atau rusak? Ketik langsung pelat nomor di kolom kanan lalu tekan Enter.
+                    Jika karcis hilang, ketik pelat nomor kendaraan lalu tekan Enter.
                 </p>
 
                 @if($lookupQuery !== '' && !$activeLookup)
@@ -150,8 +150,7 @@
                     </form>
                 @else
                     <div class="h-full rounded-lg border border-dashed border-[#D4D4D8] bg-[#FAFAF9] p-6 flex flex-col justify-center text-center text-xs text-[#71717A]">
-                        Pindai QR karcis atau ketik pelat nomor di kolom kiri untuk menampilkan rincian tagihan keluar.
-                        <div class="mt-3 text-[#52525B]">Contoh uji cepat: <a href="{{ route('pos.gate_out', ['q' => 'B1234ABC']) }}" class="text-[#2E5A88] font-mono-tabular underline">B 1234 ABC</a> (Selisih QRIS)</div>
+                        Pindai QR karcis atau ketik pelat nomor untuk melihat tagihan keluar.
                     </div>
                 @endif
             </div>
@@ -206,7 +205,7 @@
     {{-- PANEL KANAN: PRATINJAU STRUK KELUAR 58MM (#EFEFEC) --}}
     <div class="xl:col-span-4 bg-[#EFEFEC] border-l border-[#E4E4E7] px-8 py-7 flex flex-col items-center">
         <div class="w-full max-w-[340px]">
-            <h2 class="text-sm font-bold text-[#18181B] mb-4">Pratinjau struk keluar (58mm)</h2>
+            <h2 class="text-sm font-bold text-[#18181B] mb-4">Pratinjau struk</h2>
 
             @if($exitReceipt)
                 <div class="receipt-paper mx-auto w-[264px] text-[#18181B] font-mono-tabular shadow-xs">
@@ -240,7 +239,7 @@
                     <button type="button"
                             onclick="directPrintReceipt('{{ route('receipt.print', ['exit', $exitReceipt['id_lokasi'], $exitReceipt['id_parkir']]) }}')"
                             class="w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] text-white font-bold text-sm cursor-pointer">
-                        Cetak Struk (58mm)
+                        Cetak Struk
                     </button>
                     <a href="{{ route('receipt.pdf', ['exit', $exitReceipt['id_lokasi'], $exitReceipt['id_parkir']]) }}"
                        class="w-full h-11 rounded-lg border-[1.5px] border-[#8A8A93] bg-white hover:bg-[#F4F4F5] text-[#18181B] font-semibold text-sm flex items-center justify-center">
@@ -249,7 +248,7 @@
                 </div>
             @else
                 <div class="rounded-lg border border-dashed border-[#A1A1AA] bg-white/70 p-8 text-center text-xs text-[#52525B]">
-                    Struk bukti bayar 58mm akan tampil di sini setelah kendaraan keluar dikonfirmasi lunas.
+                    Struk bukti bayar akan tampil setelah kendaraan keluar dikonfirmasi lunas.
                 </div>
             @endif
         </div>

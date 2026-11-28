@@ -40,7 +40,7 @@ class MidtransService
                 'Authorization' => $authHeader,
                 'Content-Type' => 'application/json',
                 'Accept' => 'application/json',
-            ])->timeout(15)->post("{$this->apiUrl}/v2/charge", $payload);
+            ])->connectTimeout(3)->timeout(4)->post("{$this->apiUrl}/v2/charge", $payload);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -94,7 +94,7 @@ class MidtransService
             $response = Http::withHeaders([
                 'Authorization' => $authHeader,
                 'Accept' => 'application/json',
-            ])->timeout(10)->get("{$this->apiUrl}/v2/{$orderId}/status");
+            ])->connectTimeout(3)->timeout(4)->get("{$this->apiUrl}/v2/{$orderId}/status");
 
             if ($response->successful()) {
                 return [

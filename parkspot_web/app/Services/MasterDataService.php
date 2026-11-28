@@ -101,6 +101,81 @@ class MasterDataService
         return ['success' => true, 'data' => $payload];
     }
 
+    public function updateArea(string $idLokasi, string $idArea, string $namaArea, array $actor): array
+    {
+        $existing = $this->firebase->get("master_area_parkir/{$idLokasi}/{$idArea}");
+        if (!is_array($existing)) {
+            return ['success' => false, 'status' => 404, 'message' => 'Area tidak ditemukan.'];
+        }
+        $nama = trim($namaArea);
+        $this->firebase->update("master_area_parkir/{$idLokasi}/{$idArea}", ['nama_area' => $nama]);
+        $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
+            'pesan' => "Mengubah nama area {$idArea} menjadi {$nama} di {$idLokasi}",
+        ]);
+        return ['success' => true, 'status' => 200];
+    }
+
+    public function toggleAreaStatus(string $idLokasi, string $idArea, bool $statusAktif, array $actor): array
+    {
+        if (!$statusAktif) {
+            $zones = $this->firebase->get("master_zona_parkir/{$idLokasi}") ?? [];
+            $areaZoneIds = [];
+            foreach ($zones as $zid => $z) {
+                if (is_array($z) && ($z['id_area'] ?? '') === $idArea) {
+                    $areaZoneIds[] = $zid;
+                }
+            }
+            $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
+            foreach ($slots as $s) {
+                if (is_array($s) && in_array($s['id_zona'] ?? '', $areaZoneIds, true) && ($s['status_lampu'] ?? 'hijau') !== 'hijau') {
+                    return ['success' => false, 'status' => 422, 'message' => 'Area tidak dapat dinonaktifkan karena masih ada slot terisi atau dibooking.'];
+                }
+            }
+        }
+
+        $this->firebase->update("master_area_parkir/{$idLokasi}/{$idArea}", ['status_aktif' => $statusAktif]);
+        $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
+            'pesan' => ($statusAktif ? 'Mengaktifkan' : 'Menonaktifkan') . " area {$idArea} di {$idLokasi}",
+        ]);
+        return ['success' => true, 'status' => 200];
+    }
+
+    public function updateZona(string $idLokasi, string $idZona, array $data, array $actor): array
+    {
+        $existing = $this->firebase->get("master_zona_parkir/{$idLokasi}/{$idZona}");
+        if (!is_array($existing)) {
+            return ['success' => false, 'status' => 404, 'message' => 'Zona tidak ditemukan.'];
+        }
+        $update = [
+            'nama_zona' => trim($data['nama_zona']),
+            'id_area' => $data['id_area'] ?? ($existing['id_area'] ?? ''),
+            'prioritas_jarak_lobby' => max(1, (int)($data['prioritas_jarak_lobby'] ?? ($existing['prioritas_jarak_lobby'] ?? 1))),
+        ];
+        $this->firebase->update("master_zona_parkir/{$idLokasi}/{$idZona}", $update);
+        $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
+            'pesan' => "Memperbarui zona {$update['nama_zona']} ({$idZona}) di {$idLokasi}",
+        ]);
+        return ['success' => true, 'status' => 200];
+    }
+
+    public function toggleZonaStatus(string $idLokasi, string $idZona, bool $statusAktif, array $actor): array
+    {
+        if (!$statusAktif) {
+            $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
+            foreach ($slots as $s) {
+                if (is_array($s) && ($s['id_zona'] ?? '') === $idZona && ($s['status_lampu'] ?? 'hijau') !== 'hijau') {
+                    return ['success' => false, 'status' => 422, 'message' => 'Zona tidak dapat dinonaktifkan karena masih ada slot terisi atau dibooking.'];
+                }
+            }
+        }
+
+        $this->firebase->update("master_zona_parkir/{$idLokasi}/{$idZona}", ['status_aktif' => $statusAktif]);
+        $this->firebase->logActivity($idLokasi, $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
+            'pesan' => ($statusAktif ? 'Mengaktifkan' : 'Menonaktifkan') . " zona {$idZona} di {$idLokasi}",
+        ]);
+        return ['success' => true, 'status' => 200];
+    }
+
     public function createZonaWithSlots(
         string $idLokasi,
         string $idArea,
@@ -321,6 +396,89 @@ class MasterDataService
         return ['success' => true, 'status' => 200, 'message' => 'Kepemilikan pelat ' . FirebaseService::formatPlate($clean) . ' berhasil dicabut dan direset.'];
     }
 
+    /**
+     * Tambah atau ubah data kendaraan oleh Admin (CRUD Kendaraan Soal UKK P2 & Proposal 3.5).
+     */
+    public function saveVehicleByAdmin(array $data, array $actor, string $idLokasi = 'GLOBAL'): array
+    {
+        $clean = FirebaseService::normalizePlate((string)($data['plat_nomor'] ?? ''));
+        if (strlen($clean) < 4) {
+            return ['success' => false, 'status' => 422, 'message' => 'Format pelat nomor tidak valid (minimal 4 karakter).'];
+        }
+
+        $existing = $this->firebase->get("master_kendaraan/{$clean}");
+        $isEdit = is_array($existing);
+        $jenis = strtolower((string)($data['jenis_kendaraan'] ?? 'mobil')) === 'motor' ? 'motor' : 'mobil';
+        $warna = trim((string)($data['warna'] ?? ''));
+        $idOwner = trim((string)($data['id_owner_utama'] ?? ''));
+
+        $kodeKeluarga = $existing['kode_keluarga'] ?? '';
+        if ($idOwner !== '' && $kodeKeluarga === '') {
+            $kodeKeluarga = strtoupper(Str::random(6));
+        } elseif ($idOwner === '') {
+            $kodeKeluarga = '';
+        }
+
+        $payload = [
+            'plat_nomor_clean' => $clean,
+            'jenis_kendaraan' => $jenis,
+            'warna' => $warna,
+            'id_owner_utama' => $idOwner,
+            'kode_keluarga' => $kodeKeluarga,
+        ];
+
+        $this->firebase->set("master_kendaraan/{$clean}", $payload);
+
+        if ($idOwner !== '') {
+            $ck = FirebaseService::userVehicleKey($idOwner, $clean);
+            $this->firebase->set("master_user_kendaraan/{$ck}", [
+                'id_user' => $idOwner,
+                'plat_nomor_clean' => $clean,
+                'peran_akses' => 'owner',
+                'status_aktif' => true,
+            ]);
+        }
+
+        $this->firebase->logActivity($idLokasi ?: 'GLOBAL', $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
+            'pesan' => ($isEdit ? 'Memperbarui' : 'Menambah') . ' data kendaraan ' . FirebaseService::formatPlate($clean) . " ({$jenis})",
+            'plat_nomor_clean' => $clean,
+        ]);
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'message' => ($isEdit ? 'Data kendaraan berhasil diperbarui.' : 'Data kendaraan berhasil ditambahkan.'),
+            'data' => $payload,
+        ];
+    }
+
+    /**
+     * Hapus data kendaraan oleh Admin (ditolak jika kendaraan sedang parkir/booking aktif).
+     */
+    public function deleteVehicleByAdmin(string $platNomor, array $actor, string $idLokasi = 'GLOBAL'): array
+    {
+        $clean = FirebaseService::normalizePlate($platNomor);
+        $activeIdx = $this->firebase->get("idx_active_plate/{$clean}");
+        if (is_array($activeIdx) && in_array($activeIdx['status'] ?? '', ['parkir', 'booked'], true)) {
+            return ['success' => false, 'status' => 422, 'message' => 'Kendaraan sedang parkir atau memiliki booking aktif sehingga tidak dapat dihapus.'];
+        }
+
+        $relasiAll = $this->firebase->get('master_user_kendaraan') ?? [];
+        foreach ($relasiAll as $ck => $r) {
+            if (is_array($r) && ($r['plat_nomor_clean'] ?? '') === $clean) {
+                $this->firebase->delete("master_user_kendaraan/{$ck}");
+            }
+        }
+        $this->firebase->delete("master_kendaraan/{$clean}");
+
+        $this->firebase->logActivity($idLokasi ?: 'GLOBAL', $actor['id_user'] ?? 'ADMIN', 'MASTER_CRUD', [
+            'pesan' => 'Menghapus data kendaraan ' . FirebaseService::formatPlate($clean),
+            'plat_nomor_clean' => $clean,
+        ]);
+
+        return ['success' => true, 'status' => 200, 'message' => 'Data kendaraan ' . FirebaseService::formatPlate($clean) . ' berhasil dihapus.'];
+    }
+
     // ===================== 6. MASTER JADWAL SHIFT (Admin & Owner) =====================
     public function saveJadwalShift(string $idLokasi, array $data, array $actor): array
     {
@@ -328,15 +486,37 @@ class MasterDataService
         $namaShift = $data['nama_shift'] === 'Shift 2 Siang' ? 'Shift 2 Siang' : 'Shift 1 Pagi';
         $jamMulai = $data['jam_mulai'] ?? ($namaShift === 'Shift 2 Siang' ? '15:00' : '07:00');
         $jamSelesai = $data['jam_selesai'] ?? ($namaShift === 'Shift 2 Siang' ? '23:00' : '15:00');
+        $tanggal = $data['tanggal_tugas'];
+        $idPetugas = $data['id_petugas'];
+
+        // Validasi anti-bentrok jadwal shift (Sequence 14 Proposal)
+        $existingSchedules = $this->firebase->get("master_jadwal_shift/{$idLokasi}") ?? [];
+        foreach ($existingSchedules as $jid => $jdw) {
+            if (!is_array($jdw) || empty($jdw['status_aktif']) || $jid === $idJadwal) continue;
+            if (($jdw['id_petugas'] ?? '') !== $idPetugas) continue;
+            if (($jdw['tanggal_tugas'] ?? '') !== $tanggal) continue;
+
+            $exStart = (string)($jdw['jam_mulai'] ?? '00:00');
+            $exEnd = (string)($jdw['jam_selesai'] ?? '23:59');
+            $sameShift = ($jdw['nama_shift'] ?? '') === $namaShift;
+            $overlap = ($jamMulai < $exEnd && $jamSelesai > $exStart);
+            if ($sameShift || $overlap) {
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => "Jadwal bentrok: petugas ini sudah terjadwal pada {$tanggal} ({$jdw['nama_shift']} {$exStart}–{$exEnd}).",
+                ];
+            }
+        }
 
         $payload = [
             'id_jadwal' => $idJadwal,
             'id_lokasi' => $idLokasi,
-            'id_petugas' => $data['id_petugas'],
+            'id_petugas' => $idPetugas,
             'nama_shift' => $namaShift,
             'jam_mulai' => $jamMulai,
             'jam_selesai' => $jamSelesai,
-            'tanggal_tugas' => $data['tanggal_tugas'],
+            'tanggal_tugas' => $tanggal,
             'status_aktif' => true,
         ];
 

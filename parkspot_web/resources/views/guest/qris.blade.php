@@ -51,7 +51,7 @@
             @csrf
             <button type="submit"
                     class="w-full h-12 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-sm font-semibold transition cursor-pointer">
-                Simulasi Pembayaran Berhasil (Sandbox)
+                Konfirmasi Pembayaran (Sandbox)
             </button>
         </form>
         <a href="{{ route('guest.qris', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"

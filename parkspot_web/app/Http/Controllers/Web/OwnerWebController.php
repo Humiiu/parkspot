@@ -32,9 +32,14 @@ class OwnerWebController extends Controller
     public function showRekap(Request $request): View
     {
         $filterLokasi = $request->query('lokasi', 'ALL');
-        $filterTanggal = $request->query('tanggal', '');
+        $tanggalMulai = $request->query('tanggal_mulai') ?: $request->query('tanggal', '');
+        $tanggalSelesai = $request->query('tanggal_selesai') ?: $request->query('tanggal', '');
 
-        $report = $this->exportService->buildOwnerReport($filterLokasi, $filterTanggal ?: null);
+        $report = $this->exportService->buildOwnerReport(
+            $filterLokasi,
+            $tanggalMulai ?: null,
+            $tanggalSelesai ?: null
+        );
 
         return view('owner.rekap', [
             'user' => $this->currentUser(),
@@ -44,9 +49,12 @@ class OwnerWebController extends Controller
 
     public function exportPdf(Request $request): Response
     {
+        $tanggalMulai = $request->query('tanggal_mulai') ?: $request->query('tanggal', '');
+        $tanggalSelesai = $request->query('tanggal_selesai') ?: $request->query('tanggal', '');
         $report = $this->exportService->buildOwnerReport(
             $request->query('lokasi', 'ALL'),
-            $request->query('tanggal') ?: null
+            $tanggalMulai ?: null,
+            $tanggalSelesai ?: null
         );
         $pdf = $this->exportService->exportOwnerPdf($report);
         return $pdf->download('ParkSpot_Rekap_Owner_' . Carbon::now('Asia/Jakarta')->format('Ymd_His') . '.pdf');
@@ -54,9 +62,12 @@ class OwnerWebController extends Controller
 
     public function exportExcel(Request $request): BinaryFileResponse
     {
+        $tanggalMulai = $request->query('tanggal_mulai') ?: $request->query('tanggal', '');
+        $tanggalSelesai = $request->query('tanggal_selesai') ?: $request->query('tanggal', '');
         $report = $this->exportService->buildOwnerReport(
             $request->query('lokasi', 'ALL'),
-            $request->query('tanggal') ?: null
+            $tanggalMulai ?: null,
+            $tanggalSelesai ?: null
         );
         $path = $this->exportService->exportOwnerExcelPath($report);
         return response()->download($path)->deleteFileAfterSend(true);
@@ -137,7 +148,10 @@ class OwnerWebController extends Controller
             'jam_selesai' => 'required|string',
             'tanggal_tugas' => 'required|date',
         ]);
-        $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
+        $res = $this->masterData->saveJadwalShift($validated['id_lokasi'], $validated, $this->currentUser());
+        if (empty($res['success'])) {
+            return back()->with('error', $res['message'] ?? 'Gagal menyimpan jadwal shift.');
+        }
         return redirect()->route('owner.shift')->with('success', 'Jadwal shift petugas berhasil disimpan.');
     }
 

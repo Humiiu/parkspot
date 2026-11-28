@@ -74,7 +74,7 @@
             </div>
             @if($bill['denda_overstay'] > 0)
                 <div class="flex items-center justify-between text-xs text-[#B91C1C]">
-                    <span>Denda Overstay</span>
+                    <span>Denda Lewat Waktu</span>
                     <span class="font-mono font-semibold">Rp {{ number_format($bill['denda_overstay'], 0, ',', '.') }}</span>
                 </div>
             @endif
@@ -108,7 +108,7 @@
         </a>
         <a href="{{ route('guest.denah', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"
            class="w-full h-11 rounded-lg bg-white hover:bg-[#FAFAF9] text-[#1B365D] border border-[#CBD5E1] text-sm font-semibold flex items-center justify-center transition">
-            Lihat Denah Panduan (2×6)
+            Lihat Denah
         </a>
         <p class="text-[11px] text-[#71717A] text-center pt-1">
             Atau bayar tunai langsung dengan menunjukkan struk fisik kepada petugas di gerbang keluar.

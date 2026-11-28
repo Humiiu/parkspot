@@ -40,7 +40,7 @@
                 <div class="py-3.5 flex justify-between gap-4">
                     <span class="text-[#52525B]">Jam kerja</span>
                     <span class="font-mono-tabular font-bold text-[#18181B]">
-                        {{ $jadwal ? ($jadwal['jam_mulai'] . ' – ' . $jadwal['jam_selesai'] . ' WIB') : '—' }}
+                        {{ $jadwal ? ($jadwal['jam_mulai'] . ' - ' . $jadwal['jam_selesai'] . ' WIB') : '-' }}
                     </span>
                 </div>
             </div>
@@ -78,21 +78,21 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 16.5a5 5 0 0 1 0-9m3.5 12a9 9 0 0 1 0-15m3.5 17.5a13 13 0 0 1 0-20"/>
                     </svg>
                 </div>
-                <h3 class="mt-5 text-base font-bold text-[#18181B]">Tempelkan kartu identitas ke HP NFC kasir</h3>
+                <h3 class="mt-5 text-base font-bold text-[#18181B]">Tempelkan kartu NFC ke HP kasir</h3>
                 <p class="mt-1.5 text-sm text-[#52525B] max-w-sm mx-auto">
-                    Pastikan pembaca NFC di HP petugas aktif, atau masukkan UID kartu NFC untuk simulasi pengujian UKK.
+                    Tempelkan kartu identitas pada pembaca NFC di HP petugas atau masukkan UID kartu.
                 </p>
 
                 <div class="mt-6 text-left">
-                    <label class="block text-xs font-medium text-[#52525B] mb-1.5">UID Kartu NFC Petugas</label>
-                    <input type="text" name="nfc_uid" value="{{ old('nfc_uid', $user['kartu_uid_nfc'] ?? '') }}" required
-                           placeholder="Contoh: NFC-PTG-001"
+                    <label class="block text-xs font-medium text-[#52525B] mb-1.5">UID Kartu NFC</label>
+                    <input type="text" name="nfc_uid" value="{{ old('nfc_uid') }}" required
+                           placeholder="Masukkan UID kartu NFC"
                            class="w-full h-12 px-4 rounded-lg border-[1.5px] border-[#8A8A93] font-mono-tabular font-bold text-[#18181B] focus:outline-none focus:border-[#1B365D]">
                 </div>
 
                 <button type="submit"
                         class="mt-5 w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] text-white font-bold text-sm transition-colors cursor-pointer">
-                    Verifikasi Kartu NFC &amp; Buka Shift
+                    Buka Shift
                 </button>
 
                 <div class="mt-6 pt-5 border-t border-[#E4E4E7] text-xs text-[#71717A]">

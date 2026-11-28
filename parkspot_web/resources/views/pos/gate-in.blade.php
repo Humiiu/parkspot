@@ -137,7 +137,7 @@
     {{-- PANEL KANAN: MEJA STRUK THERMAL 58MM (#EFEFEC) --}}
     <div class="xl:col-span-4 bg-[#EFEFEC] border-l border-[#E4E4E7] px-8 py-7 flex flex-col items-center">
         <div class="w-full max-w-[340px]">
-            <h2 class="text-sm font-bold text-[#18181B] mb-4">Pratinjau karcis masuk (58mm)</h2>
+            <h2 class="text-sm font-bold text-[#18181B] mb-4">Pratinjau karcis</h2>
 
             @if($receipt)
                 <div class="receipt-paper mx-auto w-[264px] text-[#18181B] font-mono-tabular shadow-xs">
@@ -165,17 +165,16 @@
                             Simpan karcis hingga keluar. Jika hilang, sebutkan pelat nomor di pos keluar.
                         </p>
                         <a href="{{ $receipt['guest_url'] }}" target="_blank" class="block text-[10px] text-[#2E5A88] underline pt-1">
-                            Buka Karcis Digital Tamu ↗
+                            Buka karcis digital
                         </a>
                     </div>
                 </div>
 
-                {{-- TOMBOL DUAL-ACTION 58MM --}}
                 <div class="mt-6 space-y-2.5">
                     <button type="button"
                             onclick="directPrintReceipt('{{ route('receipt.print', ['entry', $receipt['id_lokasi'], $receipt['id_parkir']]) }}')"
                             class="w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] text-white font-bold text-sm cursor-pointer">
-                        Cetak Struk (58mm)
+                        Cetak Karcis
                     </button>
                     <a href="{{ route('receipt.pdf', ['entry', $receipt['id_lokasi'], $receipt['id_parkir']]) }}"
                        class="w-full h-11 rounded-lg border-[1.5px] border-[#8A8A93] bg-white hover:bg-[#F4F4F5] text-[#18181B] font-semibold text-sm flex items-center justify-center">
@@ -184,7 +183,7 @@
                 </div>
             @else
                 <div class="rounded-lg border border-dashed border-[#A1A1AA] bg-white/70 p-8 text-center text-xs text-[#52525B]">
-                    Karcis 58mm akan tampil di sini setelah kendaraan masuk diproses.
+                    Karcis akan tampil setelah kendaraan masuk diproses.
                 </div>
             @endif
         </div>
