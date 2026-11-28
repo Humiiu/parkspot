@@ -42,6 +42,14 @@ class GuestWebController extends Controller
     // ===================== B1. KARCIS DIGITAL & ARGO BERJALAN =====================
     public function showTicket(Request $request, string $idLokasi, string $idParkir): View|RedirectResponse
     {
+        $this->firebase->getMany([
+            "trx_parkir/{$idLokasi}/{$idParkir}",
+            "master_lokasi/{$idLokasi}",
+            "master_slot_parkir/{$idLokasi}",
+            "master_zona_parkir/{$idLokasi}",
+            "master_area_parkir/{$idLokasi}",
+            "master_tarif/{$idLokasi}",
+        ]);
         $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
         $token = (string)$request->query('t');
 
@@ -49,13 +57,6 @@ class GuestWebController extends Controller
             return redirect()->route('guest.paid', [$idLokasi, $idParkir, 't' => $token]);
         }
 
-        $this->firebase->getMany([
-            "master_lokasi/{$idLokasi}",
-            "master_slot_parkir/{$idLokasi}",
-            "master_zona_parkir/{$idLokasi}",
-            "master_area_parkir/{$idLokasi}",
-            "master_tarif/{$idLokasi}",
-        ]);
         $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
         $slot = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$trx['id_slot']}") ?? [];
         $zona = !empty($slot['id_zona']) ? ($this->firebase->get("master_zona_parkir/{$idLokasi}/{$slot['id_zona']}") ?? []) : [];
@@ -80,17 +81,18 @@ class GuestWebController extends Controller
     // ===================== B2. DENAH PANDUAN 2x6 (3 WARNA + PRIVASI TAMU) =====================
     public function showDenah(Request $request, string $idLokasi, string $idParkir): View
     {
-        $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
-        $token = (string)$request->query('t');
-        $this->parkingService->syncLocationState($idLokasi);
-
         $this->firebase->getMany([
+            "trx_parkir/{$idLokasi}/{$idParkir}",
             "master_lokasi/{$idLokasi}",
             "master_slot_parkir/{$idLokasi}",
             "master_zona_parkir/{$idLokasi}",
             "master_area_parkir/{$idLokasi}",
             "master_tarif/{$idLokasi}",
         ]);
+        $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
+        $token = (string)$request->query('t');
+        $this->parkingService->syncLocationState($idLokasi);
+
         $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
         $mySlot = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$trx['id_slot']}") ?? [];
         $myZonaId = $mySlot['id_zona'] ?? 'ZONA_A';
@@ -190,15 +192,16 @@ class GuestWebController extends Controller
     // ===================== B3b. LUNAS & QR GERBANG KELUAR =====================
     public function showPaid(Request $request, string $idLokasi, string $idParkir): View
     {
-        $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
-        $token = (string)$request->query('t');
         $this->firebase->getMany([
+            "trx_parkir/{$idLokasi}/{$idParkir}",
             "master_lokasi/{$idLokasi}",
             "master_slot_parkir/{$idLokasi}",
             "master_zona_parkir/{$idLokasi}",
             "master_area_parkir/{$idLokasi}",
             "master_tarif/{$idLokasi}",
         ]);
+        $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
+        $token = (string)$request->query('t');
         $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
         $slot = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$trx['id_slot']}") ?? [];
         $zona = !empty($slot['id_zona']) ? ($this->firebase->get("master_zona_parkir/{$idLokasi}/{$slot['id_zona']}") ?? []) : [];

@@ -17,8 +17,20 @@ class ParkingService
      * 1. Batalkan otomatis booking yang lewat > 15 menit tidak hadir (UJI-08).
      * 2. Nyalakan lampu slot jadi ORANYE saat H-30 menit sebelum jadwal datang (UJI-05).
      */
-    public function syncLocationState(string $idLokasi): array
+    public function syncLocationState(string $idLokasi, bool $force = false): array
     {
+        $syncKey = "parkspot_sync_loc:{$idLokasi}";
+        $forceRefresh = $force;
+        if (!$forceRefresh) {
+            try {
+                $forceRefresh = !app()->runningInConsole() && request()->boolean('refresh');
+            } catch (\Throwable) {
+            }
+        }
+        if (!$forceRefresh && \Illuminate\Support\Facades\Cache::has($syncKey)) {
+            return ['cancelled' => 0, 'activated_orange' => 0, 'throttled' => true];
+        }
+
         $now = Carbon::now('Asia/Jakarta');
         $transactions = $this->firebase->get("trx_parkir/{$idLokasi}") ?? [];
         $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
@@ -88,6 +100,7 @@ class ParkingService
             }
         }
 
+        \Illuminate\Support\Facades\Cache::put($syncKey, true, 15);
         return ['cancelled' => $cancelled, 'activated_orange' => $activatedOrange];
     }
 
@@ -244,7 +257,7 @@ class ParkingService
             return ['success' => false, 'status' => 403, 'message' => 'Petugas hanya diizinkan memproses transaksi pada cabang tugasnya.'];
         }
 
-        $this->syncLocationState($idLokasi);
+        $this->syncLocationState($idLokasi, true);
 
         $now = Carbon::now('Asia/Jakarta');
         $rawInput = trim($inputPelatAtauQr);
@@ -642,7 +655,7 @@ class ParkingService
         ?string $requestedSlotId = null,
         string $jenisKendaraan = 'mobil'
     ): array {
-        $this->syncLocationState($idLokasi);
+        $this->syncLocationState($idLokasi, true);
 
         $cleanPlate = FirebaseService::normalizePlate($platNomor);
         if (strlen($cleanPlate) < 4) {

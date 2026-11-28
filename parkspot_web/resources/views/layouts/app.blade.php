@@ -9,8 +9,29 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <script type="speculationrules">
+    {
+        "prefetch": [{
+            "tag": "parkspot-nav-prefetch",
+            "where": {
+                "and": [
+                    { "href_matches": "/*" },
+                    { "not": { "href_matches": "/logout*" } },
+                    { "not": { "href_matches": "/receipt/*" } },
+                    { "not": { "href_matches": "/owner/rekap/pdf*" } },
+                    { "not": { "href_matches": "/owner/rekap/excel*" } },
+                    { "not": { "href_matches": "/*\\?*(^|&)refresh=*" } },
+                    { "not": { "selector_matches": ".do-not-prefetch" } },
+                    { "not": { "selector_matches": "[rel~=nofollow]" } }
+                ]
+            },
+            "eagerness": "moderate"
+        }]
+    }
+    </script>
 </head>
 <body class="min-h-screen bg-white text-[#18181B] flex flex-col">
+    <div id="parkspot-nav-progress" aria-hidden="true"></div>
     @php
         $user = $user ?? session('parkspot_user', []);
         $role = $user['role'] ?? '';
@@ -38,7 +59,7 @@
     @endphp
 
     {{-- TOP BAR HORIZONTAL 64PX SERAGAM (PATOKAN A2a v2) --}}
-    <header class="h-16 w-full bg-white border-b border-[#E4E4E7] px-6 lg:px-10 flex items-center justify-between shrink-0">
+    <header class="parkspot-topbar h-16 w-full bg-white border-b border-[#E4E4E7] px-6 lg:px-10 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-8 lg:gap-10 h-full">
             <a href="{{ $role === 'admin' ? route('admin.denah') : ($role === 'owner' ? route('owner.rekap') : route('pos.gate_in')) }}" class="flex items-center gap-3 shrink-0">
                 <img src="{{ asset('images/logos/parkspot_pin_mark.svg') }}" alt="ParkSpot" class="w-8 h-9 object-contain">
@@ -126,6 +147,76 @@
             };
             iframe.src = url;
         }
+
+        // Top loading bar & fallback hover-prefetch (untuk browser tanpa Speculation Rules)
+        (function () {
+            const bar = document.getElementById('parkspot-nav-progress');
+            let timer = null;
+
+            function startBar() {
+                if (!bar) return;
+                clearTimeout(timer);
+                bar.style.width = '18%';
+                bar.classList.add('is-active');
+                timer = setTimeout(() => { bar.style.width = '68%'; }, 90);
+            }
+
+            function resetBar() {
+                if (!bar) return;
+                clearTimeout(timer);
+                bar.classList.remove('is-active');
+                bar.style.width = '0%';
+            }
+
+            window.addEventListener('pageshow', resetBar);
+
+            document.addEventListener('click', (e) => {
+                if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                const a = e.target.closest('a[href]');
+                if (!a) return;
+                if (a.target === '_blank' || a.hasAttribute('download')) return;
+                const href = a.getAttribute('href') || '';
+                if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+                try {
+                    const url = new URL(a.href, window.location.origin);
+                    if (url.origin !== window.location.origin) return;
+                    if (url.pathname.startsWith('/receipt/') || url.pathname.endsWith('/pdf') || url.pathname.endsWith('/excel')) return;
+                    if (url.href === window.location.href) return;
+                    startBar();
+                } catch {}
+            });
+
+            document.addEventListener('submit', (e) => {
+                if (e.defaultPrevented) return;
+                const form = e.target;
+                if (form && form.target !== '_blank') startBar();
+            });
+
+            const supportsSpeculation = typeof HTMLScriptElement !== 'undefined'
+                && typeof HTMLScriptElement.supports === 'function'
+                && HTMLScriptElement.supports('speculationrules');
+
+            if (!supportsSpeculation) {
+                const prefetched = new Set();
+                const maybePrefetch = (e) => {
+                    const a = e.target.closest('a[href]');
+                    if (!a || a.target === '_blank' || a.hasAttribute('download') || a.classList.contains('do-not-prefetch')) return;
+                    try {
+                        const url = new URL(a.href, window.location.origin);
+                        if (url.origin !== window.location.origin || url.href === window.location.href) return;
+                        if (url.pathname.startsWith('/logout') || url.pathname.startsWith('/receipt/') || url.pathname.endsWith('/pdf') || url.pathname.endsWith('/excel')) return;
+                        if (url.searchParams.has('refresh') || prefetched.has(url.href)) return;
+                        prefetched.add(url.href);
+                        const link = document.createElement('link');
+                        link.rel = 'prefetch';
+                        link.href = url.href;
+                        document.head.appendChild(link);
+                    } catch {}
+                };
+                document.addEventListener('pointerenter', maybePrefetch, true);
+                document.addEventListener('touchstart', maybePrefetch, { passive: true, capture: true });
+            }
+        })();
     </script>
     @stack('scripts')
 </body>

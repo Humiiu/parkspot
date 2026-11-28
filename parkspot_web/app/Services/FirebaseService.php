@@ -21,20 +21,39 @@ class FirebaseService
     protected array $memoryCache = [];
 
     /**
-     * Node master yang relatif jarang berubah -> boleh di-cache 60 detik di file cache lokal
-     * dan otomatis di-invalidate tiap kali ada operasi set/update/push/delete.
-     * Node real-time (master_slot_parkir, trx_*, idx_*, log_aktivitas) TIDAK PERNAH di-cache lintas request!
+     * Jika true (mis. query ?refresh=1), baca langsung dari Firebase tanpa cache lintas request.
      */
-    protected const CACHEABLE_PREFIXES = [
+    protected bool $bypassCache = false;
+
+    /**
+     * Node master yang relatif jarang berubah -> di-cache 120 detik di file cache lokal
+     * dan otomatis di-invalidate tiap kali ada operasi set/update/push/delete.
+     */
+    protected const MASTER_CACHEABLE_PREFIXES = [
         'master_lokasi',
         'master_area_parkir',
         'master_zona_parkir',
         'master_tarif',
         'master_user',
         'master_jadwal_shift',
+        'master_kendaraan',
+        'master_user_kendaraan',
     ];
 
-    protected const MASTER_CACHE_TTL = 60;
+    /**
+     * Node operasional -> cache singkat (10 detik) agar pindah antar tab/halaman instan (<50ms),
+     * dan langsung dibersihkan seketika setiap kali ada operasi write (masuk/keluar/bayar/shift/booking).
+     * Indeks unik (idx_*) TIDAK PERNAH di-cache lintas request.
+     */
+    protected const OPERATIONAL_CACHEABLE_PREFIXES = [
+        'master_slot_parkir',
+        'trx_parkir',
+        'trx_shift_petugas',
+        'log_aktivitas',
+    ];
+
+    protected const MASTER_CACHE_TTL = 120;
+    protected const OPERATIONAL_CACHE_TTL = 10;
 
     public function __construct()
     {
@@ -46,20 +65,49 @@ class FirebaseService
         $this->secret = config('firebase.database_secret');
     }
 
+    public function setBypassCache(bool $bypass): void
+    {
+        $this->bypassCache = $bypass;
+    }
+
+    protected function shouldBypassPersistentCache(): bool
+    {
+        if ($this->bypassCache) {
+            return true;
+        }
+        try {
+            return !app()->runningInConsole() && request()->boolean('refresh');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     protected function normalizePath(string $path): string
     {
         return trim($path, '/');
     }
 
-    protected function isCacheableMaster(string $cleanPath): bool
+    protected function cacheTtlFor(string $cleanPath): int
     {
         $root = explode('/', $cleanPath, 2)[0] ?? '';
-        return in_array($root, self::CACHEABLE_PREFIXES, true);
+        if (in_array($root, self::MASTER_CACHEABLE_PREFIXES, true)) {
+            return self::MASTER_CACHE_TTL;
+        }
+        if (in_array($root, self::OPERATIONAL_CACHEABLE_PREFIXES, true)) {
+            return self::OPERATIONAL_CACHE_TTL;
+        }
+        return 0;
+    }
+
+    protected function isPartitionedOperational(string $cleanPath): bool
+    {
+        $root = explode('/', $cleanPath, 2)[0] ?? '';
+        return in_array($root, self::OPERATIONAL_CACHEABLE_PREFIXES, true);
     }
 
     protected function cacheKey(string $cleanPath): string
     {
-        return 'fb_master:' . $cleanPath;
+        return 'fb_cache:' . $cleanPath;
     }
 
     /**
@@ -94,11 +142,11 @@ class FirebaseService
     }
 
     /**
-     * Coba baca data master dari Laravel file Cache (termasuk sub-path dari parent master yang sudah di-cache).
+     * Coba baca data dari Laravel Cache (master 120s / operasional 10s, termasuk sub-path dari parent).
      */
-    protected function readFromMasterCache(string $cleanPath, bool &$hit): mixed
+    protected function readFromPersistentCache(string $cleanPath, bool &$hit): mixed
     {
-        if (!$this->isCacheableMaster($cleanPath)) {
+        if ($this->shouldBypassPersistentCache() || $this->cacheTtlFor($cleanPath) <= 0) {
             $hit = false;
             return null;
         }
@@ -111,8 +159,10 @@ class FirebaseService
             return $exact;
         }
 
+        // Untuk path yang punya parent (mis. trx_parkir/LOC_BXC/TRX-01 -> cek trx_parkir/LOC_BXC)
         $segments = explode('/', $cleanPath);
-        for ($i = count($segments) - 1; $i >= 1; $i--) {
+        $minDepth = $this->isPartitionedOperational($cleanPath) ? 2 : 1;
+        for ($i = count($segments) - 1; $i >= $minDepth; $i--) {
             $parent = implode('/', array_slice($segments, 0, $i));
             $parentVal = Cache::get($this->cacheKey($parent), $sentinel);
             if ($parentVal !== $sentinel) {
@@ -134,7 +184,18 @@ class FirebaseService
     }
 
     /**
-     * Bersihkan cache memori & cache master ketika ada penulisan pada path terkait.
+     * Simpan hasil GET ke cache lokal sesuai TTL (master 120s / operasional 10s).
+     */
+    protected function storeInPersistentCache(string $cleanPath, mixed $data): void
+    {
+        $ttl = $this->cacheTtlFor($cleanPath);
+        if ($ttl > 0) {
+            Cache::put($this->cacheKey($cleanPath), $data, $ttl);
+        }
+    }
+
+    /**
+     * Bersihkan cache memori & cache lokal ketika ada penulisan pada path terkait.
      */
     protected function invalidateCache(string $path): void
     {
@@ -152,14 +213,17 @@ class FirebaseService
             }
         }
 
-        // Jika termasuk node master, hapus juga dari file Cache Laravel (root, level-2, dan path penuh)
-        if ($this->isCacheableMaster($cleanPath)) {
+        // Hapus dari persistent Cache Laravel pada level exact, root, lokasi, dan item
+        if ($this->cacheTtlFor($cleanPath) > 0) {
             Cache::forget($this->cacheKey($cleanPath));
             if (count($segments) >= 1) {
                 Cache::forget($this->cacheKey($segments[0]));
             }
             if (count($segments) >= 2) {
                 Cache::forget($this->cacheKey($segments[0] . '/' . $segments[1]));
+            }
+            if (count($segments) >= 3) {
+                Cache::forget($this->cacheKey($segments[0] . '/' . $segments[1] . '/' . $segments[2]));
             }
         }
     }
@@ -206,7 +270,7 @@ class FirebaseService
                 continue;
             }
 
-            $val = $this->readFromMasterCache($clean, $hit);
+            $val = $this->readFromPersistentCache($clean, $hit);
             if ($hit) {
                 $results[$clean] = $val;
                 continue;
@@ -233,9 +297,7 @@ class FirebaseService
                     }
 
                     $this->memoryCache[$clean] = $data;
-                    if ($this->isCacheableMaster($clean)) {
-                        Cache::put($this->cacheKey($clean), $data, self::MASTER_CACHE_TTL);
-                    }
+                    $this->storeInPersistentCache($clean, $data);
                     $results[$clean] = $data;
                 }
             } catch (\Throwable $e) {
@@ -263,7 +325,7 @@ class FirebaseService
                 return $val;
             }
 
-            $val = $this->readFromMasterCache($clean, $hit);
+            $val = $this->readFromPersistentCache($clean, $hit);
             if ($hit) {
                 return $val;
             }
@@ -276,9 +338,7 @@ class FirebaseService
                 $data = $response->json();
                 if (empty($query)) {
                     $this->memoryCache[$clean] = $data;
-                    if ($this->isCacheableMaster($clean)) {
-                        Cache::put($this->cacheKey($clean), $data, self::MASTER_CACHE_TTL);
-                    }
+                    $this->storeInPersistentCache($clean, $data);
                 }
                 return $data;
             }

@@ -131,34 +131,41 @@ class AdminWebController extends Controller
         $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
         $tab = $request->query('tab', 'lokasi-tarif');
 
-        $batchPaths = [
-            "master_tarif/{$activeLocId}",
-            "master_area_parkir/{$activeLocId}",
-            "master_zona_parkir/{$activeLocId}",
-            "master_slot_parkir/{$activeLocId}",
-        ];
-        foreach (array_keys($locations) as $locKey) {
-            $batchPaths[] = "master_zona_parkir/{$locKey}";
-            $batchPaths[] = "master_slot_parkir/{$locKey}";
-        }
-        $this->firebase->getMany(array_unique($batchPaths));
-
-        $tariffs = $this->firebase->get("master_tarif/{$activeLocId}") ?? [];
-        $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
-        $zones = $this->firebase->get("master_zona_parkir/{$activeLocId}") ?? [];
-        $slots = $this->firebase->get("master_slot_parkir/{$activeLocId}") ?? [];
-        $users = $boot['master_user'] ?? [];
-
-        // Hitung kapasitas zona/slot per mall
+        $tariffs = [];
+        $areas = [];
+        $zones = [];
+        $slots = [];
         $locationStats = [];
-        foreach (array_keys($locations) as $locKey) {
-            $zList = $this->firebase->get("master_zona_parkir/{$locKey}") ?? [];
-            $sList = $this->firebase->get("master_slot_parkir/{$locKey}") ?? [];
-            $locationStats[$locKey] = [
-                'zona' => is_array($zList) ? count($zList) : 0,
-                'slot' => is_array($sList) ? count($sList) : 0,
-            ];
+
+        if ($tab === 'lokasi-tarif') {
+            $batchPaths = ["master_tarif/{$activeLocId}"];
+            foreach (array_keys($locations) as $locKey) {
+                $batchPaths[] = "master_zona_parkir/{$locKey}";
+                $batchPaths[] = "master_slot_parkir/{$locKey}";
+            }
+            $this->firebase->getMany(array_unique($batchPaths));
+
+            $tariffs = $this->firebase->get("master_tarif/{$activeLocId}") ?? [];
+            foreach (array_keys($locations) as $locKey) {
+                $zList = $this->firebase->get("master_zona_parkir/{$locKey}") ?? [];
+                $sList = $this->firebase->get("master_slot_parkir/{$locKey}") ?? [];
+                $locationStats[$locKey] = [
+                    'zona' => is_array($zList) ? count($zList) : 0,
+                    'slot' => is_array($sList) ? count($sList) : 0,
+                ];
+            }
+        } elseif ($tab === 'area-slot') {
+            $this->firebase->getMany([
+                "master_area_parkir/{$activeLocId}",
+                "master_zona_parkir/{$activeLocId}",
+                "master_slot_parkir/{$activeLocId}",
+            ]);
+            $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
+            $zones = $this->firebase->get("master_zona_parkir/{$activeLocId}") ?? [];
+            $slots = $this->firebase->get("master_slot_parkir/{$activeLocId}") ?? [];
         }
+
+        $users = $boot['master_user'] ?? [];
 
         // Cari kepemilikan pelat untuk fitur Reset Pelat Anti-Troll (UJI-13)
         $searchPlate = trim((string)$request->query('cari_plat', ''));

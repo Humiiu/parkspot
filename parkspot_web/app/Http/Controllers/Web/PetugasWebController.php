@@ -62,6 +62,13 @@ class PetugasWebController extends Controller
     {
         $user = $this->currentUser();
         $lokasiId = $user['assigned_id_lokasi'] ?? '';
+        if ($lokasiId !== '') {
+            $this->firebase->getMany([
+                "trx_shift_petugas/{$lokasiId}",
+                "master_lokasi/{$lokasiId}",
+                "master_jadwal_shift/{$lokasiId}",
+            ]);
+        }
         if ($active = $this->ensureActiveShift()) {
             return redirect()->route('pos.gate_in');
         }
@@ -312,13 +319,19 @@ class PetugasWebController extends Controller
     public function showCloseShift(): View|RedirectResponse
     {
         $user = $this->currentUser();
-        $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
+        $lokasiId = $user['assigned_id_lokasi'] ?? '';
+        if ($lokasiId !== '') {
+            $this->firebase->getMany([
+                "trx_shift_petugas/{$lokasiId}",
+                "master_lokasi/{$lokasiId}",
+                "master_jadwal_shift/{$lokasiId}",
+            ]);
+        }
         $shift = $this->ensureActiveShift();
         if (!$shift) {
             return redirect()->route('pos.shift');
         }
 
-        $lokasiId = $user['assigned_id_lokasi'];
         $lokasi = $this->firebase->get("master_lokasi/{$lokasiId}") ?? [];
         $jadwal = !empty($shift['id_jadwal'])
             ? ($this->firebase->get("master_jadwal_shift/{$lokasiId}/{$shift['id_jadwal']}") ?? [])

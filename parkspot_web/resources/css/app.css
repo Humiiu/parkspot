@@ -39,6 +39,53 @@
     }
 }
 
+/* Cross-Document View Transitions (halus tanpa kedip putih saat pindah halaman) */
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+        navigation: auto;
+    }
+
+    ::view-transition-old(root) {
+        animation: 110ms ease-out both parkspot-fade-out;
+    }
+
+    ::view-transition-new(root) {
+        animation: 120ms ease-in both parkspot-fade-in;
+    }
+
+    .parkspot-topbar {
+        view-transition-name: parkspot-topbar;
+    }
+}
+
+@keyframes parkspot-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0.72; }
+}
+
+@keyframes parkspot-fade-in {
+    from { opacity: 0.72; }
+    to { opacity: 1; }
+}
+
+/* Top navigation loading bar (taktil saat jaringan lambat) */
+#parkspot-nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    background: linear-gradient(90deg, #1B365D 0%, #2E5A88 100%);
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0;
+    transition: width 240ms ease-out, opacity 150ms ease;
+}
+
+#parkspot-nav-progress.is-active {
+    opacity: 1;
+}
+
 /* Kertas struk thermal 58mm dengan tepi bergerigi */
 .receipt-paper {
     position: relative;
