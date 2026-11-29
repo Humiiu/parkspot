@@ -12,7 +12,7 @@ Dokumen ini mencatat seluruh file bantu, skrip generator, arsip sementara, dan *
 - [ ] `create_tech_badges.py` — skrip pembuat badge teknologi PPT
 - [ ] `2026-11-11-143429-halo.txt` — log teks sementara
 - [ ] `PROPOSAL PARKSPOT UKK.txt` — hasil dump teks proposal sementara
-- [ ] `CATATAN_DESAIN_PPT.md` — catatan desain PPT lama
+- [x] `CATATAN_DESAIN_PPT.md` — *(sudah dihapus)*
 
 ## 2. File Arsip, Gambar Referensi & Draft PPT Lama (Root)
 - [ ] `diagram.zip` — arsip zip sementara
