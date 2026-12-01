@@ -18,6 +18,7 @@ Route::prefix('guest/{idLokasi}/{idParkir}')->name('guest.')->group(function () 
     Route::get('/', [GuestWebController::class, 'showTicket'])->name('ticket');
     Route::get('/denah', [GuestWebController::class, 'showDenah'])->name('denah');
     Route::get('/qris', [GuestWebController::class, 'showQris'])->name('qris');
+    Route::get('/qris/status', [GuestWebController::class, 'checkQrisStatus'])->name('qris.status');
     Route::post('/qris/simulate', [GuestWebController::class, 'simulateQrisSuccess'])->name('qris.simulate');
     Route::get('/paid', [GuestWebController::class, 'showPaid'])->name('paid');
 });

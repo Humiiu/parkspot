@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../models/parkspot_models.dart';
 import '../services/api_service.dart';
@@ -561,20 +563,59 @@ class _QrisPaymentSheet extends StatefulWidget {
 
 class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
   late QrisChargeData _charge;
+  Timer? _pollTimer;
   bool _checking = false;
+  bool _paidSuccess = false;
   String? _statusMsg;
 
   @override
   void initState() {
     super.initState();
     _charge = widget.initialCharge;
+    _startAutoPoll();
   }
 
-  Future<void> _check({bool simulate = false}) async {
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startAutoPoll() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!_checking && !_paidSuccess && mounted) {
+        _check(simulate: false, silent: true);
+      }
+    });
+  }
+
+  Future<void> _onPaymentConfirmed() async {
+    _pollTimer?.cancel();
+    HapticFeedback.heavyImpact();
+    if (!mounted) return;
     setState(() {
-      _checking = true;
+      _paidSuccess = true;
+      _checking = false;
       _statusMsg = null;
     });
+    await Future.delayed(const Duration(milliseconds: 1600));
+    if (mounted) {
+      Navigator.pop(context, true);
+    }
+  }
+
+  Future<void> _check({bool simulate = false, bool silent = false}) async {
+    if (_checking || _paidSuccess) return;
+    if (!silent) {
+      setState(() {
+        _checking = true;
+        _statusMsg = null;
+      });
+    } else {
+      _checking = true;
+    }
+
     try {
       final paid = await widget.api.checkTicketQris(
         idLokasi: widget.ticket.idLokasi,
@@ -585,25 +626,37 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
       );
       if (!mounted) return;
       if (paid) {
-        Navigator.pop(context, true);
-      } else {
-        setState(() => _statusMsg = 'Payment not settled yet. Complete payment or use Sandbox confirmation below.');
+        await _onPaymentConfirmed();
+      } else if (!silent) {
+        setState(() => _statusMsg = 'Still waiting for payment settlement from Midtrans.');
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _statusMsg = e.message);
+      if (mounted && !silent) setState(() => _statusMsg = e.message);
+    } catch (_) {
+      // Ignore transient network hiccups during silent background polling
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted && !_paidSuccess) {
+        if (!silent) {
+          setState(() => _checking = false);
+        } else {
+          _checking = false;
+        }
+      }
     }
   }
 
   Future<void> _regenerate() async {
+    _pollTimer?.cancel();
     setState(() {
       _checking = true;
       _statusMsg = null;
     });
     try {
       final fresh = await widget.api.createTicketQris(widget.ticket.idLokasi, widget.ticket.idParkir);
-      if (mounted) setState(() => _charge = fresh);
+      if (mounted) {
+        setState(() => _charge = fresh);
+        _startAutoPoll();
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _statusMsg = e.message);
     } finally {
@@ -613,6 +666,47 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (_paidSuccess) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: AppColors.greenBg,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.greenBorder, width: 2),
+                ),
+                child: const Icon(Icons.check_rounded, size: 46, color: AppColors.green),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Payment Successful!',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                Formatters.rupiah(_charge.grossAmount),
+                style: AppTheme.mono(fontSize: 22, color: AppColors.greenText),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Your parking ticket has been updated automatically.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: AppColors.ink2),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final hasSimulatorUrl = _charge.qrUrl != null && _charge.qrUrl!.isNotEmpty;
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -627,7 +721,7 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
                 decoration: BoxDecoration(color: AppColors.lineStrong, borderRadius: BorderRadius.circular(99)),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             const Text(
               'QRIS Payment',
               textAlign: TextAlign.center,
@@ -639,7 +733,32 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
               textAlign: TextAlign.center,
               style: AppTheme.mono(fontSize: 24, color: AppColors.brand),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.brandSoft,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 10,
+                      height: 10,
+                      child: CircularProgressIndicator(strokeWidth: 1.8, color: AppColors.brand),
+                    ),
+                    SizedBox(width: 7),
+                    Text(
+                      'Waiting for payment · Auto-checking...',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.brand),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Center(
               child: Container(
                 padding: const EdgeInsets.all(14),
@@ -651,19 +770,40 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
                 child: QrImageView(
                   data: _charge.qrString,
                   version: QrVersions.auto,
-                  size: 190,
+                  size: 184,
                   backgroundColor: Colors.white,
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               'Order ID: ${_charge.orderId}',
               textAlign: TextAlign.center,
               style: AppTheme.mono(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkMuted),
             ),
+            if (hasSimulatorUrl) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(40),
+                  foregroundColor: AppColors.brand,
+                  side: const BorderSide(color: AppColors.lineStrong),
+                ),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: _charge.qrUrl!));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Copied QR Image URL — paste it in Midtrans QRIS Simulator.'),
+                      duration: Duration(seconds: 3),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 15),
+                label: const Text('Copy QR Image URL (Midtrans Simulator)', style: TextStyle(fontSize: 12)),
+              ),
+            ],
             if (_statusMsg != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -677,12 +817,7 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
                 ),
               ),
             ],
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _checking ? null : () => _check(simulate: false),
-              child: Text(_checking ? 'Checking...' : 'Check Payment Status'),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -693,16 +828,20 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.greenText,
-                      side: const BorderSide(color: AppColors.greenBorder),
-                    ),
-                    onPressed: _checking ? null : () => _check(simulate: true),
-                    child: const Text('Confirm (Sandbox)'),
+                  child: ElevatedButton(
+                    onPressed: _checking ? null : () => _check(simulate: false),
+                    child: Text(_checking ? 'Checking...' : 'Check Status'),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: _checking ? null : () => _check(simulate: true),
+              child: const Text(
+                'Confirm Payment (Sandbox Fallback)',
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w600),
+              ),
             ),
           ],
         ),

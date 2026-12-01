@@ -13,19 +13,32 @@
 </header>
 
 <main class="flex-1 px-5 py-6 flex flex-col justify-between gap-6">
-    <div class="space-y-5 text-center">
+    <div id="qris-success-view" class="hidden flex-1 flex flex-col items-center justify-center text-center py-14 space-y-3">
+        <div class="w-20 h-20 rounded-full bg-[#F0FDF4] border-2 border-[#4ADE80] flex items-center justify-center text-[#16A34A]">
+            <svg class="w-11 h-11" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+        </div>
+        <h2 class="text-xl font-bold text-[#18181B]">Payment Successful!</h2>
+        <div class="font-mono text-2xl font-bold text-[#15803D]">
+            Rp {{ number_format($bill['sisa_tagihan'], 0, ',', '.') }}
+        </div>
+        <p class="text-xs text-[#52525B]">Opening your Exit Gate QR code...</p>
+    </div>
+
+    <div id="qris-pending-view" class="space-y-5 text-center">
         <div>
             <div class="text-xs font-medium text-[#71717A]">Amount Due</div>
             <div class="font-mono text-3xl font-bold text-[#1B365D] mt-1">
                 Rp {{ number_format($bill['sisa_tagihan'], 0, ',', '.') }}
             </div>
-            <div class="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#FFF7ED] text-[#C2410C] border border-[#FED7AA]">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#EA580C]"></span>
-                Waiting for QRIS Payment
+            <div class="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#EEF2F6] text-[#1B365D]">
+                <span class="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse"></span>
+                Waiting for QRIS payment · Auto-checking...
             </div>
         </div>
 
-        <div class="mx-auto max-w-[260px] rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xs space-y-3">
+        <div class="mx-auto max-w-[270px] rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xs space-y-3">
             <div class="flex items-center justify-between text-[11px] font-bold text-[#1B365D] border-b border-[#F4F4F5] pb-2">
                 <span>PARKSPOT QRIS</span>
                 <span class="font-mono text-[#71717A] font-medium">{{ $midtransMode === 'midtrans_live_sandbox' ? 'Midtrans' : 'Sandbox' }}</span>
@@ -38,25 +51,69 @@
                 @endif
             </div>
             <div class="font-mono text-[10px] text-[#71717A] break-all">Order: {{ $orderId }}</div>
+            @if(!empty($qrUrl))
+                <button type="button" id="btn-copy-qr-url"
+                        onclick="copyMidtransQrUrl()"
+                        class="w-full h-9 rounded-lg border border-[#D4D4D8] bg-[#FAFAF9] hover:bg-[#F4F4F5] text-[#1B365D] text-[11px] font-semibold cursor-pointer transition">
+                    Copy QR Image URL (Midtrans Simulator)
+                </button>
+            @endif
         </div>
 
         <p class="text-xs text-[#52525B] leading-relaxed px-2">
-            Scan the QRIS code using any e-wallet or mobile banking app. Once paid, show the Exit Gate QR to the staff.
+            Scan the QRIS code or paste the QR Image URL into Midtrans QRIS Simulator. This page updates automatically once paid.
         </p>
     </div>
 
-    <div class="space-y-2.5">
+    <div id="qris-actions-view" class="space-y-2.5">
+        <a href="{{ route('guest.qris', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"
+           class="w-full h-11 rounded-lg bg-white hover:bg-[#FAFAF9] text-[#1B365D] border border-[#D4D4D8] text-xs font-semibold flex items-center justify-center transition">
+            Generate New QR
+        </a>
         <form method="POST" action="{{ route('guest.qris.simulate', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}">
             @csrf
             <button type="submit"
-                    class="w-full h-12 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-sm font-semibold transition cursor-pointer">
-                Confirm Payment (Sandbox)
+                    class="w-full h-10 rounded-lg text-[#71717A] hover:text-[#18181B] text-xs font-semibold transition cursor-pointer">
+                Confirm Payment (Sandbox Fallback)
             </button>
         </form>
-        <a href="{{ route('guest.qris', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"
-           class="w-full h-10 rounded-lg bg-white hover:bg-[#FAFAF9] text-[#52525B] border border-[#E4E4E7] text-xs font-semibold flex items-center justify-center transition">
-            Payment failed? Generate new QR
-        </a>
     </div>
 </main>
+<script>
+    function copyMidtransQrUrl() {
+        const url = @json($qrUrl ?? '');
+        if (!url) return;
+        navigator.clipboard?.writeText(url);
+        const btn = document.getElementById('btn-copy-qr-url');
+        if (btn) {
+            btn.textContent = 'Copied! Paste in Midtrans Simulator';
+            setTimeout(() => { btn.textContent = 'Copy QR Image URL (Midtrans Simulator)'; }, 2500);
+        }
+    }
+
+    (function () {
+        const statusUrl = @json(route('guest.qris.status', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token, 'order_id' => $orderId]));
+        let checking = false;
+        const timer = setInterval(async () => {
+            if (checking || document.hidden) return;
+            checking = true;
+            try {
+                const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.paid) {
+                        clearInterval(timer);
+                        document.getElementById('qris-pending-view')?.classList.add('hidden');
+                        document.getElementById('qris-actions-view')?.classList.add('hidden');
+                        document.getElementById('qris-success-view')?.classList.remove('hidden');
+                        setTimeout(() => { window.location.href = data.redirect; }, 1400);
+                    }
+                }
+            } catch (_) {
+            } finally {
+                checking = false;
+            }
+        }, 3000);
+    })();
+</script>
 @endsection

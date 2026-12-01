@@ -179,6 +179,36 @@ class GuestWebController extends Controller
         ]);
     }
 
+    public function checkQrisStatus(Request $request, string $idLokasi, string $idParkir): \Illuminate\Http\JsonResponse
+    {
+        $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
+        $token = (string)$request->query('t');
+        $bill = $this->parkingService->calculateBill($idLokasi, $trx);
+
+        if ($bill['sisa_tagihan'] <= 0) {
+            return response()->json([
+                'paid' => true,
+                'redirect' => route('guest.paid', [$idLokasi, $idParkir, 't' => $token]),
+            ]);
+        }
+
+        $orderId = (string)$request->query('order_id', '');
+        if ($orderId !== '' && !empty(config('midtrans.server_key'))) {
+            $check = $this->midtrans->checkStatus($orderId);
+            $txStatus = $check['data']['transaction_status'] ?? '';
+            if (!empty($check['success']) && in_array($txStatus, ['settlement', 'capture'], true)) {
+                $paidAmount = (int)($check['data']['gross_amount'] ?? $bill['sisa_tagihan']);
+                $this->parkingService->markQrisPaid($idLokasi, $idParkir, max($paidAmount, $bill['sisa_tagihan']));
+                return response()->json([
+                    'paid' => true,
+                    'redirect' => route('guest.paid', [$idLokasi, $idParkir, 't' => $token]),
+                ]);
+            }
+        }
+
+        return response()->json(['paid' => false]);
+    }
+
     public function simulateQrisSuccess(Request $request, string $idLokasi, string $idParkir): RedirectResponse
     {
         $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
