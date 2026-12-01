@@ -32,6 +32,7 @@ Route::get('/receipt/{type}/{idLokasi}/{idParkir}/pdf', [PetugasWebController::c
 // ===================== ROLE 1: WEB PETUGAS POS (A1, A2a, A2b, A3, A4) =====================
 Route::prefix('pos')->name('pos.')->middleware('parkspot.role:petugas')->group(function () {
     Route::get('/shift', [PetugasWebController::class, 'showOpenShift'])->name('shift');
+    Route::get('/shift/status', [PetugasWebController::class, 'shiftStatus'])->name('shift.status');
     Route::post('/shift/open', [PetugasWebController::class, 'openShift'])->name('shift.open');
 
     Route::get('/gate-in', [PetugasWebController::class, 'showGateIn'])->name('gate_in');

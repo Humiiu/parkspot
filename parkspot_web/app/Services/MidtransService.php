@@ -71,7 +71,7 @@ class MidtransService
             Log::error('Midtrans QRIS Charge failed: ' . $response->body());
             return [
                 'success' => false,
-                'message' => $response->json('status_message') ?? 'Gagal membuat transaksi QRIS.',
+                'message' => $response->json('status_message') ?? 'Failed to create QRIS transaction.',
                 'raw' => $response->json(),
             ];
         } catch (\Throwable $e) {
@@ -105,7 +105,7 @@ class MidtransService
 
             return [
                 'success' => false,
-                'message' => $response->json('status_message') ?? 'Gagal mengecek status transaksi.',
+                'message' => $response->json('status_message') ?? 'Failed to check transaction status.',
             ];
         } catch (\Throwable $e) {
             return [

@@ -9,12 +9,19 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::prefix('v2')->group(function () {
+    Route::get('/health', [MobileApiController::class, 'health']);
+
     Route::post('/auth/login', [MobileApiController::class, 'login']);
     Route::post('/auth/register', [MobileApiController::class, 'registerMember']);
 
     Route::get('/locations', [MobileApiController::class, 'getLocations']);
     Route::get('/locations/{idLokasi}/slots', [MobileApiController::class, 'getLocationSlots']);
     Route::post('/bookings', [MobileApiController::class, 'createBooking']);
+    Route::post('/bookings/{idLokasi}/{idParkir}/cancel', [MobileApiController::class, 'cancelBooking']);
+
+    Route::get('/users/{idUser}/active-ticket', [MobileApiController::class, 'getActiveTicket']);
+    Route::post('/tickets/{idLokasi}/{idParkir}/qris', [MobileApiController::class, 'createTicketQris']);
+    Route::post('/tickets/{idLokasi}/{idParkir}/qris/check', [MobileApiController::class, 'checkTicketQris']);
 
     Route::get('/users/{idUser}/vehicles', [MobileApiController::class, 'getUserVehicles']);
     Route::post('/vehicles', [MobileApiController::class, 'addOrJoinVehicle']);

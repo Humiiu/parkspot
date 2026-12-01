@@ -140,21 +140,24 @@ class ShiftService
             'status_shift' => 'aktif',
         ];
 
-        $this->firebase->set("trx_shift_petugas/{$idLokasi}/{$idShift}", $shiftData);
-
         if ($metode === 'password_darurat') {
-            $this->firebase->logActivity($idLokasi, $idPetugas, 'OPEN_SHIFT_EMERGENCY', [
+            $log = $this->firebase->buildLogEntry($idLokasi, $idPetugas, 'OPEN_SHIFT_EMERGENCY', [
                 'pesan' => "Opened shift without NFC — Reason: \"{$alasan}\"",
                 'id_shift' => $idShift,
                 'nama_shift' => $jadwal['nama_shift'] ?? 'Shift',
             ]);
         } else {
             $shiftLabel = ($jadwal['nama_shift'] ?? '') === 'Shift 2 Siang' ? 'Afternoon Shift' : 'Morning Shift';
-            $this->firebase->logActivity($idLokasi, $idPetugas, 'OPEN_SHIFT', [
+            $log = $this->firebase->buildLogEntry($idLokasi, $idPetugas, 'OPEN_SHIFT', [
                 'pesan' => "Opened {$shiftLabel} ({$jadwal['jam_mulai']}-{$jadwal['jam_selesai']}) via NFC Card",
                 'id_shift' => $idShift,
             ]);
         }
+
+        $this->firebase->patchRoot([
+            "trx_shift_petugas/{$idLokasi}/{$idShift}" => $shiftData,
+            $log['path'] => $log['data'],
+        ]);
 
         return [
             'success' => true,
@@ -216,10 +219,12 @@ class ShiftService
             'status_shift' => $statusBaru,
         ];
 
-        $this->firebase->update("trx_shift_petugas/{$idLokasi}/{$idShift}", $update);
-
+        $batch = [];
+        foreach ($update as $field => $val) {
+            $batch["trx_shift_petugas/{$idLokasi}/{$idShift}/{$field}"] = $val;
+        }
         if ($selisih !== 0) {
-            $this->firebase->logActivity($idLokasi, $idPetugas, 'DISCREPANCY_ALERT', [
+            $log = $this->firebase->buildLogEntry($idLokasi, $idPetugas, 'DISCREPANCY_ALERT', [
                 'pesan' => "Shift closed with cash variance of Rp " . number_format($selisih, 0, ',', '.')
                     . " (Expected Rp " . number_format($tunaiSistem, 0, ',', '.')
                     . ", Counted Rp " . number_format($uangFisikSetor, 0, ',', '.') . ")",
@@ -227,11 +232,14 @@ class ShiftService
                 'selisih_kas' => $selisih,
             ]);
         } else {
-            $this->firebase->logActivity($idLokasi, $idPetugas, 'CLOSE_SHIFT', [
+            $log = $this->firebase->buildLogEntry($idLokasi, $idPetugas, 'CLOSE_SHIFT', [
                 'pesan' => "Shift closed balanced — Cash deposit Rp " . number_format($uangFisikSetor, 0, ',', '.'),
                 'id_shift' => $idShift,
             ]);
         }
+        $batch[$log['path']] = $log['data'];
+
+        $this->firebase->patchRoot($batch);
 
         return [
             'success' => true,
@@ -280,17 +288,22 @@ class ShiftService
             'status_shift' => 'flag_selisih', // UJI-17: selalu ditandai merah untuk audit
         ];
 
-        $this->firebase->update("trx_shift_petugas/{$idLokasi}/{$idShift}", $update);
-
         $petugas = $this->firebase->get("master_user/{$shift['id_petugas']}");
         $namaPetugas = $petugas['nama_lengkap'] ?? $shift['id_petugas'];
 
-        $this->firebase->logActivity($idLokasi, $actorUser['id_user'] ?? $role, 'FORCE_CLOSE_SHIFT', [
+        $batch = [];
+        foreach ($update as $field => $val) {
+            $batch["trx_shift_petugas/{$idLokasi}/{$idShift}/{$field}"] = $val;
+        }
+        $log = $this->firebase->buildLogEntry($idLokasi, $actorUser['id_user'] ?? $role, 'FORCE_CLOSE_SHIFT', [
             'pesan' => "Force closed {$namaPetugas}'s shift — Reason: " . trim($alasanWajib),
             'id_shift' => $idShift,
             'id_petugas' => $shift['id_petugas'],
             'selisih_kas' => $selisih,
         ]);
+        $batch[$log['path']] = $log['data'];
+
+        $this->firebase->patchRoot($batch);
 
         return [
             'success' => true,

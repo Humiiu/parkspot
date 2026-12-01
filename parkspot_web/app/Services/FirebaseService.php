@@ -52,8 +52,8 @@ class FirebaseService
         'log_aktivitas',
     ];
 
-    protected const MASTER_CACHE_TTL = 300;
-    protected const OPERATIONAL_CACHE_TTL = 30;
+    protected const MASTER_CACHE_TTL = 600;
+    protected const OPERATIONAL_CACHE_TTL = 60;
 
     public function __construct()
     {
@@ -193,6 +193,121 @@ class FirebaseService
         if ($ttl > 0) {
             Cache::put($this->cacheKey($cleanPath), ['v' => $data], $ttl);
         }
+    }
+
+    /**
+     * Write-through cache update: perbarui container cache lokal secara in-place bila sudah ada di cache,
+     * sehingga redirect pasca-submit langsung 0ms cache hit tanpa perlu unduh ulang dari Firebase.
+     */
+    protected function syncWriteToCache(string $path, mixed $value, bool $isMerge = false): void
+    {
+        $cleanPath = $this->normalizePath($path);
+        if ($cleanPath === '') return;
+        $segments = explode('/', $cleanPath);
+
+        // Bersihkan semua key overlap di memoryCache request saat ini
+        foreach (array_keys($this->memoryCache) as $cachedKey) {
+            if (
+                $cachedKey === $cleanPath ||
+                str_starts_with($cachedKey, $cleanPath . '/') ||
+                str_starts_with($cleanPath, $cachedKey . '/')
+            ) {
+                unset($this->memoryCache[$cachedKey]);
+            }
+        }
+        if (!$isMerge) {
+            $this->memoryCache[$cleanPath] = $value;
+        }
+
+        $ttl = $this->cacheTtlFor($cleanPath);
+        if ($ttl <= 0) {
+            return;
+        }
+
+        // Perbarui exact key di persistent cache
+        if (!$isMerge) {
+            if ($value === null) {
+                Cache::forget($this->cacheKey($cleanPath));
+            } else {
+                Cache::put($this->cacheKey($cleanPath), ['v' => $value], $ttl);
+            }
+        } else {
+            $existingExact = Cache::get($this->cacheKey($cleanPath));
+            if (is_array($existingExact) && array_key_exists('v', $existingExact) && is_array($existingExact['v']) && is_array($value)) {
+                $merged = array_merge($existingExact['v'], $value);
+                foreach ($value as $mk => $mv) {
+                    if ($mv === null) unset($merged[$mk]);
+                }
+                Cache::put($this->cacheKey($cleanPath), ['v' => $merged], $ttl);
+            } else {
+                Cache::forget($this->cacheKey($cleanPath));
+            }
+        }
+
+        // Perbarui ancestor container yang mungkin sudah tersimpan di cache lokal (depth 1 dan depth 2)
+        $maxAncestorDepth = min(2, count($segments) - 1);
+        for ($depth = 1; $depth <= $maxAncestorDepth; $depth++) {
+            $ancestorPath = implode('/', array_slice($segments, 0, $depth));
+            $box = Cache::get($this->cacheKey($ancestorPath));
+            if (!is_array($box) || !array_key_exists('v', $box)) {
+                continue;
+            }
+
+            $rel = array_slice($segments, $depth);
+            $rootVal = is_array($box['v']) ? $box['v'] : [];
+            $this->applyNestedWrite($rootVal, $rel, $value, $isMerge);
+            Cache::put($this->cacheKey($ancestorPath), ['v' => empty($rootVal) ? null : $rootVal], $ttl);
+        }
+
+        // Jika menulis pada path level 4+ (mis. master_slot_parkir/LOC_BXC/A01/status_lampu),
+        // perbarui juga cache level 3 (master_slot_parkir/LOC_BXC/A01) jika ada.
+        if (count($segments) >= 4) {
+            $itemPath = implode('/', array_slice($segments, 0, 3));
+            $itemBox = Cache::get($this->cacheKey($itemPath));
+            if (is_array($itemBox) && array_key_exists('v', $itemBox)) {
+                $rel = array_slice($segments, 3);
+                $itemVal = is_array($itemBox['v']) ? $itemBox['v'] : [];
+                $this->applyNestedWrite($itemVal, $rel, $value, $isMerge);
+                Cache::put($this->cacheKey($itemPath), ['v' => $itemVal], $ttl);
+            }
+        }
+
+        // Jika menulis seluruh container (depth <= 2), pastikan tidak ada child cache yang basi
+        if (count($segments) === 1) {
+            Cache::forget($this->cacheKey($segments[0]));
+            if ($value !== null && !$isMerge) {
+                Cache::put($this->cacheKey($segments[0]), ['v' => $value], $ttl);
+            }
+        }
+    }
+
+    /**
+     * Terapkan perubahan nilai pada array bersarang secara rekursif.
+     */
+    protected function applyNestedWrite(array &$target, array $keys, mixed $value, bool $isMerge): void
+    {
+        if (empty($keys)) return;
+        $key = array_shift($keys);
+
+        if (empty($keys)) {
+            if ($value === null) {
+                unset($target[$key]);
+            } elseif ($isMerge && isset($target[$key]) && is_array($target[$key]) && is_array($value)) {
+                $target[$key] = array_merge($target[$key], $value);
+                foreach ($value as $mk => $mv) {
+                    if ($mv === null) unset($target[$key][$mk]);
+                }
+            } else {
+                $target[$key] = $value;
+            }
+            return;
+        }
+
+        if (!isset($target[$key]) || !is_array($target[$key])) {
+            if ($value === null) return;
+            $target[$key] = [];
+        }
+        $this->applyNestedWrite($target[$key], $keys, $value, $isMerge);
     }
 
     /**
@@ -353,37 +468,89 @@ class FirebaseService
     }
 
     /**
-     * Simpan / timpa data pada path tertentu (PUT).
+     * Simpan / timpa data pada path tertentu (PUT) dengan Write-Through Cache.
      */
     public function set(string $path, mixed $data): bool
     {
-        $this->invalidateCache($path);
         try {
             $response = Http::connectTimeout(3)->timeout(5)->put($this->buildUrl($path), $data);
-            if (!$response->successful()) {
-                Log::warning("Firebase SET failed on {$path}: " . $response->body());
+            if ($response->successful()) {
+                $this->syncWriteToCache($path, $data, false);
+                return true;
             }
-            return $response->successful();
+            $this->invalidateCache($path);
+            Log::warning("Firebase SET failed on {$path}: " . $response->body());
+            return false;
         } catch (\Throwable $e) {
+            $this->invalidateCache($path);
             Log::error("Firebase SET exception on {$path}: " . $e->getMessage());
             return false;
         }
     }
 
     /**
-     * Perbarui sebagian field tanpa menimpa sibling lain (PATCH).
+     * Perbarui sebagian field tanpa menimpa sibling lain (PATCH) dengan Write-Through Cache.
      */
     public function update(string $path, array $data): bool
     {
-        $this->invalidateCache($path);
         try {
             $response = Http::connectTimeout(3)->timeout(5)->patch($this->buildUrl($path), $data);
-            if (!$response->successful()) {
-                Log::warning("Firebase UPDATE failed on {$path}: " . $response->body());
+            if ($response->successful()) {
+                $this->syncWriteToCache($path, $data, true);
+                return true;
             }
-            return $response->successful();
+            $this->invalidateCache($path);
+            Log::warning("Firebase UPDATE failed on {$path}: " . $response->body());
+            return false;
         } catch (\Throwable $e) {
+            $this->invalidateCache($path);
             Log::error("Firebase UPDATE exception on {$path}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Multi-Path Atomic PATCH ke root Firebase RTDB (/.json).
+     * Memangkas 4-5 penulisan berurutan (1.7-2.5s) menjadi 1 kali round-trip (~280-350ms).
+     * Nilai null pada suatu path akan menghapus path tersebut secara atomik.
+     *
+     * @param array<string, mixed> $updates
+     */
+    public function patchRoot(array $updates): bool
+    {
+        if (empty($updates)) {
+            return true;
+        }
+
+        $cleanUpdates = [];
+        foreach ($updates as $path => $value) {
+            $clean = $this->normalizePath((string)$path);
+            if ($clean !== '') {
+                $cleanUpdates[$clean] = $value;
+            }
+        }
+        if (empty($cleanUpdates)) {
+            return true;
+        }
+
+        try {
+            $response = Http::connectTimeout(3)->timeout(5)->patch($this->buildUrl(''), $cleanUpdates);
+            if ($response->successful()) {
+                foreach ($cleanUpdates as $clean => $value) {
+                    $this->syncWriteToCache($clean, $value, false);
+                }
+                return true;
+            }
+            foreach (array_keys($cleanUpdates) as $clean) {
+                $this->invalidateCache($clean);
+            }
+            Log::warning('Firebase PATCH ROOT failed: ' . $response->body());
+            return false;
+        } catch (\Throwable $e) {
+            foreach (array_keys($cleanUpdates) as $clean) {
+                $this->invalidateCache($clean);
+            }
+            Log::error('Firebase PATCH ROOT exception: ' . $e->getMessage());
             return false;
         }
     }
@@ -410,15 +577,20 @@ class FirebaseService
     }
 
     /**
-     * Hapus node pada path tertentu (DELETE).
+     * Hapus node pada path tertentu (DELETE) dengan Write-Through Cache.
      */
     public function delete(string $path): bool
     {
-        $this->invalidateCache($path);
         try {
             $response = Http::connectTimeout(3)->timeout(5)->delete($this->buildUrl($path));
-            return $response->successful();
+            if ($response->successful()) {
+                $this->syncWriteToCache($path, null, false);
+                return true;
+            }
+            $this->invalidateCache($path);
+            return false;
         } catch (\Throwable $e) {
+            $this->invalidateCache($path);
             Log::error("Firebase DELETE exception on {$path}: " . $e->getMessage());
             return false;
         }
@@ -461,6 +633,37 @@ class FirebaseService
     }
 
     /**
+     * Susun entri log_aktivitas agar bisa digabungkan dalam patchRoot() tanpa 1 HTTP call ekstra.
+     *
+     * @return array{path: string, id_log: string, data: array<string, mixed>}
+     */
+    public function buildLogEntry(
+        string $idLokasi,
+        ?string $idUser,
+        string $jenisAksi,
+        array $detailPayload = [],
+        ?string $ipAddress = null
+    ): array {
+        $now = Carbon::now('Asia/Jakarta');
+        $lokasi = $idLokasi ?: 'GLOBAL';
+        $idLog = 'LOG_' . $now->format('YmdHis') . '_' . strtoupper(Str::random(5));
+
+        return [
+            'path' => "log_aktivitas/{$lokasi}/{$idLog}",
+            'id_log' => $idLog,
+            'data' => [
+                'id_log' => $idLog,
+                'id_lokasi' => $lokasi,
+                'id_user' => $idUser ?? 'SYSTEM',
+                'jenis_aksi' => strtoupper($jenisAksi),
+                'detail_payload' => json_encode($detailPayload, JSON_UNESCAPED_UNICODE),
+                'ip_address' => $ipAddress ?? (request()?->ip() ?? '127.0.0.1'),
+                'created_at' => $now->toIso8601String(),
+            ],
+        ];
+    }
+
+    /**
      * Catat jejak audit append-only ke log_aktivitas/{id_lokasi}/{id_log}.
      */
     public function logActivity(
@@ -470,20 +673,9 @@ class FirebaseService
         array $detailPayload = [],
         ?string $ipAddress = null
     ): string {
-        $now = Carbon::now('Asia/Jakarta');
-        $lokasi = $idLokasi ?: 'GLOBAL';
-        $idLog = 'LOG_' . $now->format('YmdHis') . '_' . strtoupper(Str::random(5));
+        $entry = $this->buildLogEntry($idLokasi, $idUser, $jenisAksi, $detailPayload, $ipAddress);
+        $this->set($entry['path'], $entry['data']);
 
-        $this->set("log_aktivitas/{$lokasi}/{$idLog}", [
-            'id_log' => $idLog,
-            'id_lokasi' => $lokasi,
-            'id_user' => $idUser ?? 'SYSTEM',
-            'jenis_aksi' => strtoupper($jenisAksi),
-            'detail_payload' => json_encode($detailPayload, JSON_UNESCAPED_UNICODE),
-            'ip_address' => $ipAddress ?? (request()?->ip() ?? '127.0.0.1'),
-            'created_at' => $now->toIso8601String(),
-        ]);
-
-        return $idLog;
+        return $entry['id_log'];
     }
 }

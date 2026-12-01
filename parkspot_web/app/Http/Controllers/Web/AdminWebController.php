@@ -103,7 +103,7 @@ class AdminWebController extends Controller
                     'waktu_booking_short' => ($trx && !empty($trx['waktu_booking_mulai']))
                         ? Carbon::parse($trx['waktu_booking_mulai'], 'Asia/Jakarta')->format('H:i')
                         : '',
-                    'tipe_pengunjung' => ($trx && !empty($trx['id_user'])) ? 'Member' : 'Tamu',
+                    'tipe_pengunjung' => ($trx && !empty($trx['id_user'])) ? 'Member' : 'Guest',
                 ]);
             }
         }
@@ -195,7 +195,7 @@ class AdminWebController extends Controller
                 $vehicles[] = array_merge($v, [
                     'plat_nomor_clean' => $clean,
                     'plat_formatted' => FirebaseService::formatPlate($clean),
-                    'owner_nama' => $ownerInfo['nama_lengkap'] ?? ($ownerId !== '' ? $ownerId : 'Tamu'),
+                    'owner_nama' => $ownerInfo['nama_lengkap'] ?? ($ownerId !== '' ? $ownerId : 'Guest'),
                     'linked_count' => count($linked),
                     'linked_users' => $linked,
                 ]);

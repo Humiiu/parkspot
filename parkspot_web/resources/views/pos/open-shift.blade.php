@@ -83,7 +83,11 @@
                 </div>
                 <h3 class="mt-5 text-base font-bold text-[#18181B]">Tap your NFC card</h3>
                 <p class="mt-1.5 text-sm text-[#52525B] max-w-sm mx-auto">
-                    Tap your staff ID card on the NFC reader or enter your card UID below.
+                    Tap your staff ID card on the NFC reader phone or enter your card UID below.
+                </p>
+                <p class="mt-2 inline-flex items-center gap-2 text-xs font-medium text-[#2E5A88] bg-[#EEF2F6] px-3 py-1 rounded-full">
+                    <span class="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse"></span>
+                    Listening for staff phone NFC check-in...
                 </p>
 
                 <div class="mt-6 text-left">
@@ -154,5 +158,28 @@
             ? 'flex-1 pb-3 text-sm font-bold border-b-2 border-[#1B365D] text-[#1B365D] cursor-pointer'
             : 'flex-1 pb-3 text-sm font-medium border-b-2 border-transparent text-[#52525B] cursor-pointer';
     }
+    // Auto-detect ketika Petugas men-tap kartu NFC lewat HP Samsung A54 -> langsung masuk Gate POS
+    (function () {
+        let polling = false;
+        setInterval(async () => {
+            if (polling || document.hidden) return;
+            polling = true;
+            try {
+                const res = await fetch('{{ route('pos.shift.status') }}', {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.active && data.redirect) {
+                        window.location.href = data.redirect;
+                    }
+                }
+            } catch (_) {
+            } finally {
+                polling = false;
+            }
+        }, 2500);
+    })();
 </script>
 @endpush

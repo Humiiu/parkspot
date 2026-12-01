@@ -13,14 +13,14 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 
 | No | Poin Revisi Penguji | Status Diskusi / Konsep | Status Proposal | Status Kode Web (Laravel) | Status Kode Mobile (Flutter) |
 | :---: | :--- | :---: | :---: | :---: | :---: |
-| **1** | Format Cetak Struk PDF 58mm & Direct Print | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **2** | Pematangan Fitur Cetak Struk (Backend & Frontend) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **3** | Antisipasi Bentrok Booking Slot (Buffer Time 30 Menit) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **4** | Layout Parkir Statis Konsisten (Maksimal 12 Slot / Zona) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **5** | Registrasi Member, Composite Key & Anti-Troll | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **6** | Rekap Shift Petugas, Master Jadwal, Absensi Kartu & Audit Kas | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **7** | Final Logical ERD (12 Entitas) & Sinkronisasi Diagram | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
-| **8** | Arsitektur Multi-Lokasi / Multi-Mall | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🔴 Pending |
+| **1** | Format Cetak Struk PDF 58mm & Direct Print | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **2** | Pematangan Fitur Cetak Struk (Backend & Frontend) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **3** | Antisipasi Bentrok Booking Slot (Buffer Time 30 Menit) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **4** | Layout Parkir Statis Konsisten (Maksimal 12 Slot / Zona) | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **5** | Registrasi Member, Composite Key & Anti-Troll | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **6** | Rekap Shift Petugas, Master Jadwal, Absensi Kartu & Audit Kas | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **7** | Final Logical ERD (12 Entitas) & Sinkronisasi Diagram | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
+| **8** | Arsitektur Multi-Lokasi / Multi-Mall | 🟢 Disepakati (Konsensus Final) | 🟢 Selesai 100% (Diagram & Halaman Sinkron) | 🟢 Selesai & Terverifikasi | 🟢 Selesai & Terverifikasi |
 
 ---
 
@@ -165,9 +165,16 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
      - Penyesuaian seluruh UI Web Laravel (`parkspot_web`: 22 Blade views, 5 Web controllers, middleware, 6 services, struk thermal 58mm, ekspor PDF & Excel) ke bahasa Inggris operasional yang natural dan ringkas (`Parking Map`, `Master Data`, `Shifts`, `Activity Log`, `Gate POS`, `Close Shift`, `Reports`, dsb.) tanpa mengubah key/enum skema Firebase RTDB.
      - Penambahan 3 layar sub-tab Master Admin baru (`D2b v2. Master Areas & Slots`, `D2c v2. Master Vehicles`, `D2d v2. Master Users`) dan sinkronisasi penuh seluruh **19 layar Web `v2`** di OpenPencil (`A0–A4`, `B1–B3b`, `D1–D4` + `D2b–D2d`, `E1–E2`) dengan verifikasi visual ekspor gambar.
      - Verifikasi penuh pasca-perubahan: `php -l` 34 file (0 error), `npm run build` Vite OK, `ParkSpotWebSmokeTest` (**85 assertions PASS**), dan *rebuild cache* Laravel (`config`/`route`/`view`).
-3. **Tahap 3: Penyesuaian Aplikasi Mobile Flutter (`parkspot_mobile`)**
-   - Tambah layar pemilih Mall (Multi-Mall Switcher).
-   - Tampilan denah 12 slot per zona berbasis grid 2x6.
-   - Form booking time-first dengan buffer 30 menit.
-   - Fitur sharing plat mobil keluarga (Kode Keluarga 6 digit).
-   - Fitur Absensi Shift via NFC HP Samsung A54 (opsi petugas).
+3. **Tahap 3: Aplikasi Mobile Flutter (`parkspot_mobile`), API v2 & Optimasi Kecepatan Web v2** 🟢 **(SELESAI 100% & TERVERIFIKASI — 2 Desember 2026)**
+   - [x] **Optimasi Kecepatan Web Laravel v2:** Aktifkan PHP OPcache (`C:\xampp\php\php.ini`), implementasi `FirebaseService::patchRoot()` (1× atomic multi-path PATCH menggantikan 4–5 HTTP write berurutan), **Write-Through Cache** (redirect pasca-submit langsung hit cache lokal), serta endpoint polling `/pos/shift/status` untuk auto-redirect Web Open Shift setelah tap NFC di HP.
+   - [x] **Pelengkapan Mobile API v2 (`routes/api.php` & `MobileApiController`):** Tambah `/health`, `/users/{id}/active-ticket`, `/tickets/{loc}/{id}/qris`, `/tickets/{loc}/{id}/qris/check`, `/bookings/{loc}/{id}/cancel`, plus `MobileApiTest` → total **2 suite (123 assertions PASS)**.
+   - [x] **Aplikasi Mobile Flutter (`parkspot_mobile` — Full Clean English & Tema `Deep Parking Navy`):**
+     - Pemulihan skrip Flutter SDK (`D:\Dev\flutter`), pembersihan 5 model lama `tb_*`, integrasi aset logo Konsep 1, dan fix Gradle multi-drive (`kotlin.incremental=false` + `compileSdk 36` subproject override).
+     - `C0` **Sign In & Create Account** (100% bersih Member + dialog Server URL & Test Connection untuk USB `adb reverse` / Emulator / LAN).
+     - `C1` **Vehicles & Family Code** (registrasi plat, Kode Keluarga 6 karakter maks. 2 akun, info reset STNK).
+     - `C2` **Home & Multi-Mall Switcher** (banner shortcut tiket aktif + 3 cabang mall dengan slot kosong & tarif).
+     - `C3` **Time-First Booking & Live 2×6 Map** (buffer 30 menit, tombol 1-klik *Nearest Slot*, dan **Firebase `StreamBuilder`** 3 warna real-time tanpa membocorkan pelat orang lain).
+     - `C4` **Active Ticket, Automatic Relocation & QRIS** (QR Gate In/Out, banner oranye relokasi overstay `UJI-12`, live argo, modal pembayaran Midtrans QRIS Sandbox, dan pembatalan booking).
+     - **Staff NFC Shift Reader (Role `petugas`, tersembunyi di balik login):** membaca UID mentah `NfcA`/`Mifare`/`IsoDep`/`Ndef` untuk kartu identitas sekolah di HP Samsung A54 (`nfc_manager`), dilengkapi tombol *Copy UID* & fallback manual.
+   - [x] **Verifikasi Penuh:** `flutter analyze` (**0 issues**), `flutter test` (**PASS**), dan `flutter build apk --debug` (**`app-debug.apk` sukses ter-build dalam 22,5 detik**).
+   - [x] **Catatan Presentasi:** Tambah **Q8 (`Firebase StreamBuilder`)** ke `docs/CATATAN_BELAJAR_PRESENTASI_PARKSPOT.docx`.

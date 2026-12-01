@@ -84,6 +84,16 @@ class PetugasWebController extends Controller
         ]);
     }
 
+    public function shiftStatus(): \Illuminate\Http\JsonResponse
+    {
+        $active = $this->ensureActiveShift();
+        return response()->json([
+            'active' => $active !== null,
+            'shift_id' => $active['id_shift'] ?? null,
+            'redirect' => $active ? route('pos.gate_in') : null,
+        ]);
+    }
+
     public function openShift(Request $request): RedirectResponse
     {
         $user = $this->currentUser();

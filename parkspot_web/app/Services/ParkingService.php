@@ -100,7 +100,7 @@ class ParkingService
             }
         }
 
-        \Illuminate\Support\Facades\Cache::put($syncKey, true, 30);
+        \Illuminate\Support\Facades\Cache::put($syncKey, true, 60);
         return ['cancelled' => $cancelled, 'activated_orange' => $activatedOrange];
     }
 
@@ -310,20 +310,7 @@ class ParkingService
 
                 $relocatedFrom = $slotId;
                 $slotId = $replacement['id_slot'];
-
-                $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'RELOCATE_OVERSTAY', [
-                    'pesan' => "Relocated booking " . FirebaseService::formatPlate($platBooking) . " from Slot {$relocatedFrom} to {$slotId} at no extra charge",
-                    'id_parkir' => $idParkir,
-                    'slot_awal' => $relocatedFrom,
-                    'slot_baru' => $slotId,
-                ]);
             }
-
-            // Ubah lampu slot menjadi MERAH
-            $this->firebase->update("master_slot_parkir/{$idLokasi}/{$slotId}", [
-                'status_lampu' => 'merah',
-                'plat_nomor_terisi' => $platBooking,
-            ]);
 
             $updateTrx = [
                 'id_slot' => $slotId,
@@ -332,18 +319,37 @@ class ParkingService
                 'status_parkir' => 'parkir',
                 'relocated_from' => $relocatedFrom,
             ];
-            $this->firebase->update("trx_parkir/{$idLokasi}/{$idParkir}", $updateTrx);
 
-            $this->firebase->set("idx_active_plate/{$platBooking}", [
-                'id_lokasi' => $idLokasi,
-                'id_parkir' => $idParkir,
-                'status' => 'parkir',
-            ]);
-
-            $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_IN', [
+            $batch = [
+                "master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu" => 'merah',
+                "master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi" => $platBooking,
+                "trx_parkir/{$idLokasi}/{$idParkir}/id_slot" => $slotId,
+                "trx_parkir/{$idLokasi}/{$idParkir}/waktu_masuk" => $updateTrx['waktu_masuk'],
+                "trx_parkir/{$idLokasi}/{$idParkir}/id_shift_masuk" => $idShiftMasuk,
+                "trx_parkir/{$idLokasi}/{$idParkir}/status_parkir" => 'parkir',
+                "trx_parkir/{$idLokasi}/{$idParkir}/relocated_from" => $relocatedFrom,
+                "idx_active_plate/{$platBooking}" => [
+                    'id_lokasi' => $idLokasi,
+                    'id_parkir' => $idParkir,
+                    'status' => 'parkir',
+                ],
+            ];
+            if ($relocatedFrom !== '') {
+                $relocLog = $this->firebase->buildLogEntry($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'RELOCATE_OVERSTAY', [
+                    'pesan' => "Relocated booking " . FirebaseService::formatPlate($platBooking) . " from Slot {$relocatedFrom} to {$slotId} at no extra charge",
+                    'id_parkir' => $idParkir,
+                    'slot_awal' => $relocatedFrom,
+                    'slot_baru' => $slotId,
+                ]);
+                $batch[$relocLog['path']] = $relocLog['data'];
+            }
+            $gateLog = $this->firebase->buildLogEntry($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_IN', [
                 'pesan' => "Member booking " . FirebaseService::formatPlate($platBooking) . " checked in to Slot {$slotId}" . ($relocatedFrom ? " (Relocated from {$relocatedFrom})" : ''),
                 'id_parkir' => $idParkir,
             ]);
+            $batch[$gateLog['path']] = $gateLog['data'];
+
+            $this->firebase->patchRoot($batch);
 
             return [
                 'success' => true,
@@ -378,24 +384,7 @@ class ParkingService
         $idParkir = 'TRX-' . $now->format('Ymd') . '-' . strtoupper(Str::random(5));
         $guestToken = Str::random(32);
 
-        // Pastikan kendaraan tercatat di master_kendaraan (jika belum ada)
         $existingVehicle = $this->firebase->get("master_kendaraan/{$cleanPlate}");
-        if (!$existingVehicle) {
-            $this->firebase->set("master_kendaraan/{$cleanPlate}", [
-                'plat_nomor_clean' => $cleanPlate,
-                'jenis_kendaraan' => strtolower($jenisKendaraan) === 'motor' ? 'motor' : 'mobil',
-                'warna' => '',
-                'id_owner_utama' => '',
-                'kode_keluarga' => '',
-            ]);
-        }
-
-        // Ubah lampu slot HIJAU -> MERAH (UJI-03)
-        $this->firebase->update("master_slot_parkir/{$idLokasi}/{$slotId}", [
-            'status_lampu' => 'merah',
-            'plat_nomor_terisi' => $cleanPlate,
-        ]);
-
         $trxData = [
             'id_parkir' => $idParkir,
             'id_lokasi' => $idLokasi,
@@ -424,18 +413,37 @@ class ParkingService
             'relocated_from' => '',
         ];
 
-        $this->firebase->set("trx_parkir/{$idLokasi}/{$idParkir}", $trxData);
-        $this->firebase->set("idx_active_plate/{$cleanPlate}", [
-            'id_lokasi' => $idLokasi,
-            'id_parkir' => $idParkir,
-            'status' => 'parkir',
-        ]);
+        $batch = [
+            "master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu" => 'merah',
+            "master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi" => $cleanPlate,
+            "trx_parkir/{$idLokasi}/{$idParkir}" => $trxData,
+            "idx_active_plate/{$cleanPlate}" => [
+                'id_lokasi' => $idLokasi,
+                'id_parkir' => $idParkir,
+                'status' => 'parkir',
+            ],
+        ];
+
+        // Pastikan kendaraan tercatat di master_kendaraan (jika belum ada)
+        if (!$existingVehicle) {
+            $batch["master_kendaraan/{$cleanPlate}"] = [
+                'plat_nomor_clean' => $cleanPlate,
+                'jenis_kendaraan' => strtolower($jenisKendaraan) === 'motor' ? 'motor' : 'mobil',
+                'warna' => '',
+                'id_owner_utama' => '',
+                'kode_keluarga' => '',
+            ];
+        }
 
         $typeLabel = $trxData['jenis_kendaraan'] === 'motor' ? 'motorcycle' : 'car';
-        $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_IN', [
+        $gateLog = $this->firebase->buildLogEntry($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_IN', [
             'pesan' => "Vehicle " . FirebaseService::formatPlate($cleanPlate) . " ({$typeLabel}) checked in to Slot {$slotId}",
             'id_parkir' => $idParkir,
         ]);
+        $batch[$gateLog['path']] = $gateLog['data'];
+
+        // 1x Atomic PATCH (pangkas 5 HTTP call berurutan -> 1 round-trip)
+        $this->firebase->patchRoot($batch);
 
         return [
             'success' => true,
@@ -598,7 +606,7 @@ class ParkingService
         $slotId = $trx['id_slot'] ?? '';
         $platClean = $trx['plat_nomor_clean'] ?? '';
 
-        // 1. Kunci snapshot transaksi keluar
+        // 1. Kunci snapshot transaksi keluar + bebaskan slot + lepas idx_active_plate + update shift + log dalam 1x Atomic PATCH
         $updateTrx = [
             'waktu_keluar' => $now->toIso8601String(),
             'durasi_jam' => $bill['durasi_jam'],
@@ -610,23 +618,26 @@ class ParkingService
             'status_parkir' => 'selesai',
             'is_snapshot_locked' => true,
         ];
-        $this->firebase->update("trx_parkir/{$idLokasi}/{$idParkir}", $updateTrx);
 
-        // 2. Bebaskan lampu slot menjadi HIJAU (UJI-06)
+        $batch = [];
+        foreach ($updateTrx as $field => $val) {
+            $batch["trx_parkir/{$idLokasi}/{$idParkir}/{$field}"] = $val;
+        }
         if ($slotId !== '') {
-            $this->firebase->update("master_slot_parkir/{$idLokasi}/{$slotId}", [
-                'status_lampu' => 'hijau',
-                'plat_nomor_terisi' => '',
-            ]);
+            $batch["master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu"] = 'hijau';
+            $batch["master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi"] = '';
         }
-
-        // 3. Lepas kunci plat aktif
         if ($platClean !== '') {
-            $this->firebase->delete("idx_active_plate/{$platClean}");
+            $batch["idx_active_plate/{$platClean}"] = null;
         }
-
-        // 4. Catat ke shift keluar (transaksi lintas shift diikat ke id_shift_keluar)
-        $this->shiftService->recordGateOutToShift($idLokasi, $idShiftKeluar, $tunaiMasukShift, $qrisMasukShift);
+        if ($idShiftKeluar !== '') {
+            $shift = $this->firebase->get("trx_shift_petugas/{$idLokasi}/{$idShiftKeluar}");
+            if (is_array($shift)) {
+                $batch["trx_shift_petugas/{$idLokasi}/{$idShiftKeluar}/total_transaksi_keluar"] = (int)($shift['total_transaksi_keluar'] ?? 0) + 1;
+                $batch["trx_shift_petugas/{$idLokasi}/{$idShiftKeluar}/total_tunai_sistem"] = (int)($shift['total_tunai_sistem'] ?? 0) + max(0, $tunaiMasukShift);
+                $batch["trx_shift_petugas/{$idLokasi}/{$idShiftKeluar}/total_qris_sistem"] = (int)($shift['total_qris_sistem'] ?? 0) + max(0, $qrisMasukShift);
+            }
+        }
 
         $methodLabel = match ($metodeAkhir) {
             'tunai' => 'cash',
@@ -634,11 +645,14 @@ class ParkingService
             'qris+tunai' => 'QRIS + cash',
             default => $metodeAkhir,
         };
-        $this->firebase->logActivity($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_OUT', [
+        $outLog = $this->firebase->buildLogEntry($idLokasi, $petugasUser['id_user'] ?? 'PETUGAS', 'GATE_OUT', [
             'pesan' => "Vehicle " . FirebaseService::formatPlate($platClean) . " checked out from Slot {$slotId} · Total Rp " . number_format($bill['biaya_total'], 0, ',', '.') . " ({$methodLabel})",
             'id_parkir' => $idParkir,
             'biaya_total' => $bill['biaya_total'],
         ]);
+        $batch[$outLog['path']] = $outLog['data'];
+
+        $this->firebase->patchRoot($batch);
 
         return [
             'success' => true,
@@ -743,28 +757,31 @@ class ParkingService
             'relocated_from' => '',
         ];
 
-        $this->firebase->set("trx_parkir/{$idLokasi}/{$idParkir}", $bookingData);
-        $this->firebase->set("idx_active_plate/{$cleanPlate}", [
-            'id_lokasi' => $idLokasi,
-            'id_parkir' => $idParkir,
-            'status' => 'booked',
-        ]);
+        $batch = [
+            "trx_parkir/{$idLokasi}/{$idParkir}" => $bookingData,
+            "idx_active_plate/{$cleanPlate}" => [
+                'id_lokasi' => $idLokasi,
+                'id_parkir' => $idParkir,
+                'status' => 'booked',
+            ],
+        ];
 
         // Jika H-30 menit sudah tercapai -> langsung nyalakan oranye
         if ($now->greaterThanOrEqualTo($start->copy()->subMinutes(30))) {
             $slotNow = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$slotId}");
             if (($slotNow['status_lampu'] ?? '') === 'hijau') {
-                $this->firebase->update("master_slot_parkir/{$idLokasi}/{$slotId}", [
-                    'status_lampu' => 'oranye',
-                    'plat_nomor_terisi' => $cleanPlate,
-                ]);
+                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu"] = 'oranye';
+                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi"] = $cleanPlate;
             }
         }
 
-        $this->firebase->logActivity($idLokasi, $idUser, 'BOOKING_CREATE', [
+        $bookLog = $this->firebase->buildLogEntry($idLokasi, $idUser, 'BOOKING_CREATE', [
             'pesan' => "Booked slot {$slotId} for " . FirebaseService::formatPlate($cleanPlate) . " ({$start->format('H:i')}–{$end->format('H:i')}, +{$bufferMenit}m buffer)",
             'id_parkir' => $idParkir,
         ]);
+        $batch[$bookLog['path']] = $bookLog['data'];
+
+        $this->firebase->patchRoot($batch);
 
         return [
             'success' => true,
@@ -794,14 +811,74 @@ class ParkingService
             'nominal_bayar_qris' => $akumulasiQris,
         ];
 
-        $this->firebase->update("trx_parkir/{$idLokasi}/{$idParkir}", $update);
-
-        $this->firebase->logActivity($idLokasi, $trx['id_user'] ?: 'GUEST', 'QRIS_PAID', [
+        $batch = [];
+        foreach ($update as $field => $val) {
+            $batch["trx_parkir/{$idLokasi}/{$idParkir}/{$field}"] = $val;
+        }
+        $qrisLog = $this->firebase->buildLogEntry($idLokasi, $trx['id_user'] ?: 'GUEST', 'QRIS_PAID', [
             'pesan' => "QRIS payment confirmed: Rp " . number_format($nominalDibayar, 0, ',', '.') . " for {$idParkir}",
             'id_parkir' => $idParkir,
         ]);
+        $batch[$qrisLog['path']] = $qrisLog['data'];
+
+        $this->firebase->patchRoot($batch);
 
         return ['success' => true, 'status' => 200, 'data' => array_merge($trx, $update)];
+    }
+
+    /**
+     * Batalkan booking secara manual oleh Member sebelum kendaraan masuk gerbang.
+     */
+    public function cancelBooking(string $idLokasi, string $idParkir, string $idUser): array
+    {
+        $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
+        if (!is_array($trx)) {
+            return ['success' => false, 'status' => 404, 'message' => 'Booking not found.'];
+        }
+        if (($trx['id_user'] ?? '') !== $idUser) {
+            return ['success' => false, 'status' => 403, 'message' => 'You are not allowed to cancel this booking.'];
+        }
+        if (($trx['status_parkir'] ?? '') !== 'booked') {
+            return ['success' => false, 'status' => 422, 'message' => 'Only active bookings can be cancelled.'];
+        }
+
+        $now = Carbon::now('Asia/Jakarta');
+        $slotId = $trx['id_slot'] ?? '';
+        $plat = $trx['plat_nomor_clean'] ?? '';
+
+        $batch = [
+            "trx_parkir/{$idLokasi}/{$idParkir}/status_parkir" => 'batal',
+            "trx_parkir/{$idLokasi}/{$idParkir}/waktu_keluar" => $now->toIso8601String(),
+        ];
+
+        if ($slotId !== '') {
+            $slot = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$slotId}");
+            if (is_array($slot) && ($slot['status_lampu'] ?? '') === 'oranye' && ($slot['plat_nomor_terisi'] ?? '') === $plat) {
+                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu"] = 'hijau';
+                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi"] = '';
+            }
+        }
+
+        if ($plat !== '') {
+            $activeIdx = $this->firebase->get("idx_active_plate/{$plat}");
+            if (is_array($activeIdx) && ($activeIdx['id_parkir'] ?? '') === $idParkir) {
+                $batch["idx_active_plate/{$plat}"] = null;
+            }
+        }
+
+        $log = $this->firebase->buildLogEntry($idLokasi, $idUser, 'BOOKING_CANCEL', [
+            'pesan' => "Member cancelled booking {$idParkir} (" . FirebaseService::formatPlate($plat) . " · {$slotId})",
+            'id_parkir' => $idParkir,
+        ]);
+        $batch[$log['path']] = $log['data'];
+
+        $this->firebase->patchRoot($batch);
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'message' => 'Booking cancelled and slot released.',
+        ];
     }
 
     /**

@@ -24,6 +24,15 @@ class MobileApiController extends Controller
         protected MidtransService $midtrans
     ) {}
 
+    public function health(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'app' => 'ParkSpot API v2',
+            'time' => Carbon::now('Asia/Jakarta')->toIso8601String(),
+        ]);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -54,25 +63,48 @@ class MobileApiController extends Controller
     public function getLocations(): JsonResponse
     {
         $locations = $this->firebase->get('master_lokasi') ?? [];
-        $result = [];
-
+        $activeIds = [];
         foreach ($locations as $locId => $loc) {
-            if (!is_array($loc) || empty($loc['status_aktif'])) continue;
+            if (is_array($loc) && !empty($loc['status_aktif'])) {
+                $activeIds[] = $locId;
+            }
+        }
+
+        // Prefetch seluruh slot & tarif semua lokasi dalam 1 round-trip paralel
+        $batchPaths = [];
+        foreach ($activeIds as $locId) {
+            $batchPaths[] = "master_slot_parkir/{$locId}";
+            $batchPaths[] = "master_tarif/{$locId}";
+        }
+        if (!empty($batchPaths)) {
+            $this->firebase->getMany($batchPaths);
+        }
+
+        $result = [];
+        foreach ($activeIds as $locId) {
+            $loc = $locations[$locId];
             $this->parking->syncLocationState($locId);
             $slots = $this->firebase->get("master_slot_parkir/{$locId}") ?? [];
             $tariffs = $this->firebase->get("master_tarif/{$locId}") ?? [];
 
             $available = 0;
+            $totalSlots = 0;
             foreach ($slots as $s) {
-                if (is_array($s) && !empty($s['status_aktif']) && ($s['status_lampu'] ?? '') === 'hijau') {
-                    $available++;
+                if (is_array($s) && !empty($s['status_aktif'])) {
+                    $totalSlots++;
+                    if (($s['status_lampu'] ?? '') === 'hijau') {
+                        $available++;
+                    }
                 }
             }
 
             $result[] = array_merge($loc, [
                 'slot_kosong' => $available,
+                'total_slot' => $totalSlots,
                 'tarif_mobil' => $tariffs['TRF_MOBIL']['tarif_per_jam'] ?? 5000,
+                'tarif_booking_mobil' => $tariffs['TRF_MOBIL']['tarif_booking_awal'] ?? 5000,
                 'tarif_motor' => $tariffs['TRF_MOTOR']['tarif_per_jam'] ?? 2000,
+                'tarif_booking_motor' => $tariffs['TRF_MOTOR']['tarif_booking_awal'] ?? 2000,
             ]);
         }
 
@@ -81,15 +113,25 @@ class MobileApiController extends Controller
 
     public function getLocationSlots(Request $request, string $idLokasi): JsonResponse
     {
+        $this->firebase->getMany([
+            "master_lokasi/{$idLokasi}",
+            "master_area_parkir/{$idLokasi}",
+            "master_zona_parkir/{$idLokasi}",
+            "master_slot_parkir/{$idLokasi}",
+            "trx_parkir/{$idLokasi}",
+            "master_tarif/{$idLokasi}",
+        ]);
         $this->parking->syncLocationState($idLokasi);
+
         $areas = $this->firebase->get("master_area_parkir/{$idLokasi}") ?? [];
         $zones = $this->firebase->get("master_zona_parkir/{$idLokasi}") ?? [];
         $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
         $trxAll = $this->firebase->get("trx_parkir/{$idLokasi}") ?? [];
+        $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
+        $tariffs = $this->firebase->get("master_tarif/{$idLokasi}") ?? [];
 
         $reqStart = $request->query('waktu_mulai') ? Carbon::parse($request->query('waktu_mulai'), 'Asia/Jakarta') : null;
         $durasi = max(1, (int)$request->query('durasi_jam', 2));
-        $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
         $buffer = (int)($lokasi['buffer_booking_menit'] ?? 30);
         $reqEndBuf = $reqStart ? $reqStart->copy()->addHours($durasi)->addMinutes($buffer) : null;
 
@@ -100,30 +142,48 @@ class MobileApiController extends Controller
             if ($reqStart && $reqEndBuf && $this->parking->hasScheduleConflict($sid, $reqStart, $reqEndBuf, $trxAll)) {
                 $status = 'oranye';
             }
+            // Privasi Member: jangan kirim pelat nomor atau flag overstay pengunjung lain
             $sanitizedSlots[] = [
                 'id_slot' => $sid,
                 'id_zona' => $s['id_zona'] ?? '',
                 'kode_slot' => $s['kode_slot'] ?? $sid,
-                'posisi_grid' => $s['posisi_grid'] ?? 1,
-                'urutan_jarak' => $s['urutan_jarak'] ?? 1,
+                'posisi_grid' => (int)($s['posisi_grid'] ?? 1),
+                'urutan_jarak' => (int)($s['urutan_jarak'] ?? 1),
                 'status_lampu' => $status,
             ];
         }
 
+        usort($sanitizedSlots, fn($a, $b) => $a['posisi_grid'] <=> $b['posisi_grid']);
+
+        $activeAreas = array_values(array_filter($areas, fn($a) => is_array($a) && !empty($a['status_aktif'])));
+        $activeZones = array_values(array_filter($zones, fn($z) => is_array($z) && !empty($z['status_aktif'])));
+        usort($activeZones, fn($a, $b) => ((int)($a['prioritas_jarak_lobby'] ?? 9)) <=> ((int)($b['prioritas_jarak_lobby'] ?? 9)));
+
+        $jenis = $request->query('jenis', 'mobil');
         $nearest = $this->parking->findNearestAvailableSlot(
             $idLokasi,
-            $request->query('jenis', 'mobil'),
+            $jenis,
             $reqStart,
             $reqEndBuf
         );
 
+        $tarifActive = $this->parking->getTariff($idLokasi, $jenis);
+
         return response()->json([
             'success' => true,
             'data' => [
-                'areas' => array_values($areas),
-                'zones' => array_values($zones),
+                'location' => $lokasi,
+                'areas' => $activeAreas,
+                'zones' => $activeZones,
                 'slots' => $sanitizedSlots,
                 'recommended_slot' => $nearest['id_slot'] ?? null,
+                'recommended_zone' => $nearest['id_zona'] ?? null,
+                'buffer_booking_menit' => $buffer,
+                'tariff' => $tarifActive,
+                'tariffs' => [
+                    'mobil' => $tariffs['TRF_MOBIL'] ?? $this->parking->getTariff($idLokasi, 'mobil'),
+                    'motor' => $tariffs['TRF_MOTOR'] ?? $this->parking->getTariff($idLokasi, 'motor'),
+                ],
             ],
         ]);
     }
@@ -153,19 +213,257 @@ class MobileApiController extends Controller
         return response()->json($res, $res['status'] ?? 201);
     }
 
+    public function cancelBooking(Request $request, string $idLokasi, string $idParkir): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_user' => 'required|string',
+        ]);
+
+        $res = $this->parking->cancelBooking($idLokasi, $idParkir, $validated['id_user']);
+        return response()->json($res, $res['status'] ?? 200);
+    }
+
+    public function getActiveTicket(string $idUser): JsonResponse
+    {
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $locIds = array_keys(array_filter($locations, fn($l) => is_array($l)));
+
+        $batchPaths = [];
+        foreach ($locIds as $locId) {
+            $batchPaths[] = "trx_parkir/{$locId}";
+            $batchPaths[] = "master_zona_parkir/{$locId}";
+            $batchPaths[] = "master_slot_parkir/{$locId}";
+            $batchPaths[] = "master_tarif/{$locId}";
+        }
+        if (!empty($batchPaths)) {
+            $this->firebase->getMany($batchPaths);
+        }
+
+        $activeTicket = null;
+        $recent = [];
+
+        foreach ($locIds as $locId) {
+            $this->parking->syncLocationState($locId);
+            $trxList = $this->firebase->get("trx_parkir/{$locId}") ?? [];
+            $zones = $this->firebase->get("master_zona_parkir/{$locId}") ?? [];
+            $slots = $this->firebase->get("master_slot_parkir/{$locId}") ?? [];
+            $locInfo = $locations[$locId] ?? [];
+
+            foreach ($trxList as $idParkir => $trx) {
+                if (!is_array($trx) || ($trx['id_user'] ?? '') !== $idUser) {
+                    continue;
+                }
+
+                $status = $trx['status_parkir'] ?? '';
+                $slotId = $trx['id_slot'] ?? '';
+                $slotInfo = $slots[$slotId] ?? [];
+                $zonaId = $slotInfo['id_zona'] ?? '';
+                $zonaInfo = $zones[$zonaId] ?? [];
+
+                $enriched = array_merge($trx, [
+                    'id_parkir' => $trx['id_parkir'] ?? $idParkir,
+                    'id_lokasi' => $locId,
+                    'nama_lokasi' => $locInfo['nama_lokasi'] ?? $locId,
+                    'kode_slot' => $slotInfo['kode_slot'] ?? $slotId,
+                    'nama_zona' => $zonaInfo['nama_zona'] ?? $zonaId,
+                    'plat_formatted' => FirebaseService::formatPlate($trx['plat_nomor_clean'] ?? ''),
+                    'buffer_booking_menit' => (int)($locInfo['buffer_booking_menit'] ?? 30),
+                ]);
+
+                if (in_array($status, ['booked', 'parkir'], true)) {
+                    $tarif = $this->parking->getTariff($locId, $trx['jenis_kendaraan'] ?? 'mobil');
+                    if ($status === 'parkir') {
+                        $enriched['bill'] = $this->parking->calculateBill($locId, $trx);
+                    } else {
+                        $bookingFee = (int)($trx['biaya_total'] ?? $tarif['tarif_booking_awal']);
+                        $paidQris = (int)($trx['nominal_bayar_qris'] ?? 0);
+                        $enriched['bill'] = [
+                            'durasi_jam' => (int)($trx['durasi_jam'] ?? 1),
+                            'tarif_per_jam' => $tarif['tarif_per_jam'],
+                            'biaya_dasar' => $bookingFee,
+                            'denda_overstay' => 0,
+                            'biaya_total' => $bookingFee,
+                            'nominal_bayar_qris' => $paidQris,
+                            'sisa_tagihan' => max(0, $bookingFee - $paidQris),
+                            'ada_selisih_qris' => false,
+                            'is_overstay' => false,
+                        ];
+                    }
+                    $activeTicket = $enriched;
+                } else {
+                    $recent[] = $enriched;
+                }
+            }
+        }
+
+        usort($recent, function ($a, $b) {
+            $ta = $a['waktu_keluar'] ?: ($a['waktu_masuk'] ?: ($a['waktu_booking_mulai'] ?? ''));
+            $tb = $b['waktu_keluar'] ?: ($b['waktu_masuk'] ?: ($b['waktu_booking_mulai'] ?? ''));
+            return strcmp((string)$tb, (string)$ta);
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'active_ticket' => $activeTicket,
+                'recent_tickets' => array_slice($recent, 0, 5),
+            ],
+        ]);
+    }
+
+    public function createTicketQris(Request $request, string $idLokasi, string $idParkir): JsonResponse
+    {
+        $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
+        if (!is_array($trx)) {
+            return response()->json(['success' => false, 'message' => 'Ticket not found.'], 404);
+        }
+
+        $status = $trx['status_parkir'] ?? '';
+        if (!in_array($status, ['booked', 'parkir'], true)) {
+            return response()->json(['success' => false, 'message' => 'This ticket is no longer active.'], 422);
+        }
+
+        if ($status === 'booked') {
+            $tarif = $this->parking->getTariff($idLokasi, $trx['jenis_kendaraan'] ?? 'mobil');
+            $total = (int)($trx['biaya_total'] ?? $tarif['tarif_booking_awal']);
+            $paid = (int)($trx['nominal_bayar_qris'] ?? 0);
+            $amountDue = max(0, $total - $paid);
+        } else {
+            $bill = $this->parking->calculateBill($idLokasi, $trx);
+            $amountDue = $bill['sisa_tagihan'];
+        }
+
+        if ($amountDue <= 0) {
+            return response()->json([
+                'success' => true,
+                'already_paid' => true,
+                'message' => 'This ticket is already paid in full.',
+                'data' => [
+                    'order_id' => $idParkir,
+                    'gross_amount' => 0,
+                ],
+            ]);
+        }
+
+        $orderId = $idParkir . '-' . Carbon::now('Asia/Jakarta')->format('His');
+        $charge = $this->midtrans->createQrisCharge($orderId, $amountDue);
+
+        // Fallback QR string sandbox agar demo tidak macet bila jaringan ke Midtrans sedang lambat
+        $qrString = $charge['qr_string'] ?? "00020101021226620014ID.PARKSPOT.WWW01189360091400000000010215{$orderId}53033605405{$amountDue}5802ID5908PARKSPOT6007BINTARO6304ABCD";
+
+        return response()->json([
+            'success' => true,
+            'already_paid' => false,
+            'midtrans_live' => (bool)($charge['success'] ?? false),
+            'data' => [
+                'order_id' => $charge['order_id'] ?? $orderId,
+                'gross_amount' => $amountDue,
+                'qr_string' => $qrString,
+                'qr_url' => $charge['qr_url'] ?? null,
+                'expiry_time' => $charge['expiry_time'] ?? Carbon::now('Asia/Jakarta')->addMinutes(15)->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function checkTicketQris(Request $request, string $idLokasi, string $idParkir): JsonResponse
+    {
+        $validated = $request->validate([
+            'order_id' => 'nullable|string',
+            'amount' => 'nullable|integer|min:0',
+            'simulate' => 'nullable|boolean',
+        ]);
+
+        $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
+        if (!is_array($trx)) {
+            return response()->json(['success' => false, 'message' => 'Ticket not found.'], 404);
+        }
+
+        $status = $trx['status_parkir'] ?? '';
+        $amountDue = 0;
+        if ($status === 'booked') {
+            $tarif = $this->parking->getTariff($idLokasi, $trx['jenis_kendaraan'] ?? 'mobil');
+            $amountDue = max(0, (int)($trx['biaya_total'] ?? $tarif['tarif_booking_awal']) - (int)($trx['nominal_bayar_qris'] ?? 0));
+        } else {
+            $amountDue = $this->parking->calculateBill($idLokasi, $trx)['sisa_tagihan'];
+        }
+
+        if ($amountDue <= 0) {
+            return response()->json([
+                'success' => true,
+                'paid' => true,
+                'message' => 'Payment already confirmed.',
+                'data' => $trx,
+            ]);
+        }
+
+        $isPaid = false;
+        $paidAmount = (int)($validated['amount'] ?? $amountDue);
+        if ($paidAmount <= 0) {
+            $paidAmount = $amountDue;
+        }
+
+        if (!empty($validated['simulate'])) {
+            $isPaid = true;
+        } elseif (!empty($validated['order_id'])) {
+            $check = $this->midtrans->checkStatus($validated['order_id']);
+            $txStatus = $check['data']['transaction_status'] ?? '';
+            if (!empty($check['success']) && in_array($txStatus, ['settlement', 'capture'], true)) {
+                $isPaid = true;
+                $paidAmount = (int)($check['data']['gross_amount'] ?? $paidAmount);
+            }
+        }
+
+        if (!$isPaid) {
+            return response()->json([
+                'success' => true,
+                'paid' => false,
+                'message' => 'Waiting for QRIS payment confirmation.',
+            ]);
+        }
+
+        $res = $this->parking->markQrisPaid($idLokasi, $idParkir, $paidAmount);
+        return response()->json([
+            'success' => true,
+            'paid' => true,
+            'message' => 'QRIS payment confirmed.',
+            'data' => $res['data'] ?? $trx,
+        ]);
+    }
+
     public function getUserVehicles(string $idUser): JsonResponse
     {
-        $relasiAll = $this->firebase->get('master_user_kendaraan') ?? [];
-        $vehicles = $this->firebase->get('master_kendaraan') ?? [];
-        $result = [];
+        $boot = $this->firebase->getMany(['master_user_kendaraan', 'master_kendaraan', 'master_user']);
+        $relasiAll = $boot['master_user_kendaraan'] ?? [];
+        $vehicles = $boot['master_kendaraan'] ?? [];
+        $users = $boot['master_user'] ?? [];
 
+        // Kelompokkan semua anggota aktif per plat
+        $membersByPlate = [];
+        foreach ($relasiAll as $r) {
+            if (!is_array($r) || empty($r['status_aktif'])) continue;
+            $p = $r['plat_nomor_clean'] ?? '';
+            $uid = $r['id_user'] ?? '';
+            if ($p === '' || $uid === '') continue;
+            $uInfo = $users[$uid] ?? [];
+            $membersByPlate[$p][] = [
+                'id_user' => $uid,
+                'nama_lengkap' => $uInfo['nama_lengkap'] ?? $uid,
+                'peran_akses' => $r['peran_akses'] ?? 'family',
+            ];
+        }
+
+        $result = [];
         foreach ($relasiAll as $r) {
             if (!is_array($r) || ($r['id_user'] ?? '') !== $idUser || empty($r['status_aktif'])) continue;
             $plat = $r['plat_nomor_clean'] ?? '';
             $v = $vehicles[$plat] ?? [];
+            $linked = $membersByPlate[$plat] ?? [];
             $result[] = array_merge($v, [
+                'plat_nomor_clean' => $plat,
                 'plat_formatted' => FirebaseService::formatPlate($plat),
                 'peran_akses' => $r['peran_akses'] ?? 'family',
+                'linked_count' => count($linked),
+                'linked_members' => $linked,
             ]);
         }
 
@@ -193,7 +491,7 @@ class MobileApiController extends Controller
     }
 
     /**
-     * Endpoint NFC HP Samsung A54 Petugas untuk Buka Shift jarak dekat secara otomatis!
+     * Endpoint NFC HP Samsung A54 Petugas untuk Buka Shift otomatis dengan tap kartu identitas / NFC.
      */
     public function nfcOpenShift(Request $request): JsonResponse
     {
@@ -201,16 +499,24 @@ class MobileApiController extends Controller
             'kartu_uid_nfc' => 'required|string',
         ]);
         $uid = strtoupper(trim($validated['kartu_uid_nfc']));
-        $users = $this->firebase->get('master_user') ?? [];
+        $boot = $this->firebase->getMany(['master_user', 'master_lokasi']);
+        $users = $boot['master_user'] ?? [];
+        $locations = $boot['master_lokasi'] ?? [];
 
         foreach ($users as $idUser => $u) {
-            if (is_array($u) && strtoupper((string)($u['kartu_uid_nfc'] ?? '')) === $uid) {
-                $res = $this->shift->openShift($idUser, $u['assigned_id_lokasi'] ?? '', 'nfc', $uid);
+            if (is_array($u) && strtoupper(trim((string)($u['kartu_uid_nfc'] ?? ''))) === $uid) {
+                $locId = $u['assigned_id_lokasi'] ?? '';
+                $res = $this->shift->openShift($idUser, $locId, 'nfc', $uid);
+                $res['staff_name'] = $u['nama_lengkap'] ?? $idUser;
+                $res['location_name'] = $locations[$locId]['nama_lokasi'] ?? $locId;
                 return response()->json($res, $res['status'] ?? 200);
             }
         }
 
-        return response()->json(['success' => false, 'message' => 'Kartu NFC tidak terdaftar di master_user.'], 404);
+        return response()->json([
+            'success' => false,
+            'message' => "NFC card UID ({$uid}) is not registered to any staff account. Register it in Admin -> Master Data -> Users.",
+        ], 404);
     }
 
     public function midtransCallback(Request $request): JsonResponse

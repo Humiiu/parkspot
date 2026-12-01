@@ -168,7 +168,13 @@
             document.addEventListener('submit', (e) => {
                 if (e.defaultPrevented) return;
                 const form = e.target;
-                if (form && form.target !== '_blank') startBar();
+                if (form && form.target !== '_blank') {
+                    startBar();
+                    const btn = e.submitter || form.querySelector('button[type="submit"]');
+                    if (btn && !btn.disabled && (form.method || '').toLowerCase() === 'post') {
+                        btn.style.opacity = '0.75';
+                    }
+                }
             });
         })();
     </script>
