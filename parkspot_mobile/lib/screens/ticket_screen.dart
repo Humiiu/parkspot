@@ -54,7 +54,8 @@ class _TicketScreenState extends State<TicketScreen> {
         _ticket = active;
         _recent = (data['recent_tickets'] as List<ActiveTicket>?) ?? [];
         if (active != null) {
-          _lastStreamSignature = '${active.statusParkir}|${active.idSlot}|${active.statusBayar}|${active.nominalBayarQris}|${active.relocatedFrom}';
+          _lastStreamSignature =
+              '${active.statusParkir}|${active.idSlot}|${active.statusBayar}|${active.nominalBayarQris}|${active.relocatedFrom}';
         } else {
           _lastStreamSignature = null;
         }
@@ -89,11 +90,6 @@ class _TicketScreenState extends State<TicketScreen> {
 
       if (paid == true) {
         await _loadTicket();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('QRIS payment confirmed!')),
-          );
-        }
       }
     } on ApiException catch (e) {
       if (mounted) {
@@ -107,19 +103,22 @@ class _TicketScreenState extends State<TicketScreen> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancel Booking?'),
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: const Text('Cancel booking?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         content: Text(
           'Cancel booking ${ticket.idParkir} for Slot ${ticket.kodeSlot}? The slot will be released immediately.',
+          style: const TextStyle(fontSize: 14, color: AppColors.ink2),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.red,
-              minimumSize: const Size(100, 42),
+              minimumSize: const Size(124, 40),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancel Booking'),
+            child: const Text('Cancel booking'),
           ),
         ],
       ),
@@ -158,25 +157,16 @@ class _TicketScreenState extends State<TicketScreen> {
       color: AppColors.brand,
       onRefresh: () => _loadTicket(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         children: [
           if (_error != null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: AppColors.redBg,
-                borderRadius: BorderRadius.circular(8),
-                border: const Border(left: BorderSide(color: AppColors.red, width: 4)),
-              ),
-              child: Text(_error!, style: const TextStyle(fontSize: 13, color: AppColors.redText)),
-            ),
+            InlineAlert(message: _error!),
+            const SizedBox(height: 16),
           ],
 
           if (_ticket == null)
             _buildEmptyState()
           else
-            // Real-time Firebase listener: otomatis reload argo & status saat Petugas klik Gate In / Relokasi / Gate Out!
             StreamBuilder<Map<String, dynamic>?>(
               stream: _fb.streamTicket(_ticket!.idLokasi, _ticket!.idParkir),
               builder: (context, snapshot) {
@@ -191,17 +181,18 @@ class _TicketScreenState extends State<TicketScreen> {
                     });
                   }
                 }
-                return _buildActiveTicketCard(_ticket!);
+                return _buildDigitalPass(_ticket!);
               },
             ),
 
           if (_recent.isNotEmpty) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: 28),
             const Text(
-              'Recent History',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink),
+              'Recent history',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+            const Divider(height: 1, color: AppColors.line),
             ..._recent.map(_buildHistoryRow),
           ],
         ],
@@ -210,285 +201,318 @@ class _TicketScreenState extends State<TicketScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Container(
-      padding: const EdgeInsets.all(28),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.line),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: AppColors.brandSoft,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.confirmation_number_outlined, color: AppColors.brand, size: 28),
-          ),
-          const SizedBox(height: 14),
           const Text(
             'No active ticket',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3),
           ),
           const SizedBox(height: 6),
           const Text(
-            'Book a parking slot from the Home tab to get your gate QR code here.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: AppColors.ink2),
+            'Reserve a parking slot from Home to get your entry QR code and track live parking charges here.',
+            style: TextStyle(fontSize: 14, color: AppColors.ink2, height: 1.45),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           ElevatedButton(
             onPressed: widget.onBookNow,
-            child: const Text('Browse Parking Locations'),
+            child: const Text('Browse parking locations'),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildActiveTicketCard(ActiveTicket t) {
+  /// Digital Parking Pass — matches guest/ticket.blade.php (B1 v2) & C4 v2 directly
+  Widget _buildDigitalPass(ActiveTicket t) {
     final isParked = t.isParked;
     final due = t.remainingDue;
-    final statusColor = isParked ? AppColors.redText : AppColors.orangeText;
-    final statusBg = isParked ? AppColors.redBg : AppColors.orangeBg;
-    final statusBorder = isParked ? AppColors.redBorder : AppColors.orangeBorder;
+    final vehicleLabel = t.jenisKendaraan == 'motor' ? 'Motorcycle' : 'Car';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Relocation Banner (UJI-12)
-        if (t.isRelocated) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: AppColors.orangeBg,
-              borderRadius: BorderRadius.circular(10),
-              border: const Border(left: BorderSide(color: AppColors.orange, width: 4)),
-            ),
-            child: Column(
+        // Top status header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Automatic Slot Relocation',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.orangeText),
-                ),
-                const SizedBox(height: 4),
                 Text(
-                  'Your original slot (${t.relocatedFrom}) was still occupied. You have been moved to Slot ${t.kodeSlot} at no extra charge.',
-                  style: const TextStyle(fontSize: 12, color: AppColors.ink),
+                  t.namaLokasi,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink),
                 ),
+                const SizedBox(height: 2),
+                Text(t.idParkir, style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.inkMuted)),
               ],
             ),
-          ),
-        ],
-
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.line),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: isParked ? AppColors.greenBg : AppColors.orangeBg,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: isParked ? AppColors.greenBorder : AppColors.orangeBorder),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    width: 6,
+                    height: 6,
                     decoration: BoxDecoration(
-                      color: statusBg,
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: statusBorder),
-                    ),
-                    child: Text(
-                      isParked ? 'Parked Now' : 'Booked',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: statusColor),
+                      color: isParked ? AppColors.green : AppColors.orange,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                  Text(t.idParkir, style: AppTheme.mono(fontSize: 12, color: AppColors.ink2)),
+                  const SizedBox(width: 6),
+                  Text(
+                    isParked ? 'Parked' : 'Booked',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isParked ? AppColors.greenText : AppColors.orangeText,
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 16),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
 
-              // Slot + Plate focus header
+        // Relocation Banner (UJI-12)
+        if (t.isRelocated) ...[
+          InlineAlert(
+            isError: false,
+            message:
+                'Moved from Slot ${t.relocatedFrom} to Slot ${t.kodeSlot} automatically at no extra charge because the previous vehicle overstayed.',
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        // Hero Plate + Navy Slot Block (exact B1 v2 / C4 v2 geometry)
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('License plate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkMuted)),
+                    const SizedBox(height: 4),
+                    Text(t.platFormatted, style: AppTheme.mono(fontSize: 23, letterSpacing: -0.5)),
+                    const SizedBox(height: 4),
+                    Text('$vehicleLabel · Member', style: const TextStyle(fontSize: 12, color: AppColors.ink2)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.fill,
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.brand,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Row(
+                child: Column(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.brand,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        children: [
-                          const Text('SLOT', style: TextStyle(fontSize: 10, color: Colors.white70)),
-                          Text(t.kodeSlot, style: AppTheme.mono(fontSize: 20, color: Colors.white)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(t.platFormatted, style: AppTheme.mono(fontSize: 18)),
-                          const SizedBox(height: 2),
-                          Text(t.namaLokasi, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          if (t.namaZona.isNotEmpty)
-                            Text(t.namaZona, style: const TextStyle(fontSize: 12, color: AppColors.ink2)),
-                        ],
-                      ),
-                    ),
+                    const Text('Slot', style: TextStyle(fontSize: 10, color: Colors.white70, fontWeight: FontWeight.w600)),
+                    Text(t.kodeSlot, style: AppTheme.mono(fontSize: 22, color: Colors.white)),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-
-              // Gate QR Code
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.line),
-                  ),
-                  child: QrImageView(
-                    data: t.idParkir,
-                    version: QrVersions.auto,
-                    size: 170,
-                    backgroundColor: Colors.white,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isParked
-                    ? 'Show this QR code at the Exit Gate'
-                    : 'Show this QR code to staff at the Entry Gate',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: AppColors.ink2),
-              ),
-              const SizedBox(height: 18),
-              const Divider(height: 1, color: AppColors.line),
-              const SizedBox(height: 14),
-
-              // Schedule / Billing Info
-              if (t.isBooked) ...[
-                _kvRow('Arrival Window', '${Formatters.timeWib(t.waktuBookingMulai)} - ${Formatters.timeWib(t.waktuBookingSelesai)}'),
-                _kvRow('Check-in Deadline', 'Max 15 minutes after arrival time'),
-                _kvRow('Booking Fee', Formatters.rupiah(t.biayaTotal), mono: true),
-                _kvRow(
-                  'Payment Status',
-                  due == 0 ? 'Paid via QRIS' : 'Unpaid (${Formatters.rupiah(due)})',
-                  valueColor: due == 0 ? AppColors.greenText : AppColors.orangeText,
-                ),
-              ] else ...[
-                _kvRow('Checked In', Formatters.dateTimeWib(t.waktuMasuk)),
-                _kvRow('Duration', '${t.bill?.durasiJam ?? 1} hour(s)', mono: true),
-                _kvRow('Total Fee', Formatters.rupiah(t.bill?.biayaTotal ?? t.biayaTotal), mono: true),
-                if ((t.bill?.dendaOverstay ?? 0) > 0)
-                  _kvRow('Overstay Fee', Formatters.rupiah(t.bill!.dendaOverstay), mono: true, valueColor: AppColors.redText),
-                _kvRow('Paid via QRIS', Formatters.rupiah(t.bill?.nominalBayarQris ?? t.nominalBayarQris), mono: true, valueColor: AppColors.greenText),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Remaining Due', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                    Text(
-                      Formatters.rupiah(due),
-                      style: AppTheme.mono(
-                        fontSize: 20,
-                        color: due == 0 ? AppColors.greenText : AppColors.brand,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-
-              const SizedBox(height: 18),
-              if (due > 0) ...[
-                ElevatedButton.icon(
-                  onPressed: _busy ? null : () => _openQrisSheet(t),
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 20),
-                  label: Text(
-                    isParked
-                        ? 'Pay Remaining via QRIS (${Formatters.rupiah(due)})'
-                        : 'Pay Booking via QRIS (${Formatters.rupiah(due)})',
-                  ),
-                ),
-              ] else ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.greenBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.greenBorder),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle_rounded, color: AppColors.green, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          isParked
-                              ? 'Paid in full. Proceed to the Exit Gate — extra time past the paid hour is settled at exit.'
-                              : 'Booking fee paid. Arrive within 15 minutes of your scheduled time.',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.greenText),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-
-              if (t.isBooked) ...[
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.red,
-                    side: const BorderSide(color: AppColors.redBorder),
-                  ),
-                  onPressed: _busy ? null : () => _confirmCancel(t),
-                  child: const Text('Cancel Booking'),
-                ),
-              ],
             ],
           ),
         ),
+        const SizedBox(height: 12),
+
+        // 2x2 structured info cells (Label -> Value)
+        Row(
+          children: [
+            Expanded(child: _infoCell('Zone', t.namaZona.isNotEmpty ? t.namaZona : '-')),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _infoCell(
+                isParked ? 'Check-in time' : 'Arrival window',
+                isParked
+                    ? Formatters.timeWib(t.waktuMasuk)
+                    : '${Formatters.timeWib(t.waktuBookingMulai).replaceAll(' WIB', '')} - ${Formatters.timeWib(t.waktuBookingSelesai)}',
+                mono: true,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _infoCell(
+                isParked ? 'Duration' : 'Arrival deadline',
+                isParked ? '${t.bill?.durasiJam ?? 1} hr(s)' : 'Within 15 min',
+                mono: isParked,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _infoCell(
+                'Payment',
+                due == 0 ? 'Paid via QRIS' : 'Due ${Formatters.rupiah(due)}',
+                valueColor: due == 0 ? AppColors.greenText : AppColors.orangeText,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+
+        // Gate QR code
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: QrImageView(
+              data: t.idParkir,
+              version: QrVersions.auto,
+              size: 168,
+              backgroundColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          isParked ? 'Show this QR code to staff at the exit gate' : 'Show this QR code to staff at the entry gate',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: AppColors.ink2),
+        ),
+        const SizedBox(height: 18),
+
+        // Soft Navy Bill Summary box (matches guest/ticket.blade.php)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.brandSoft.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.brand.withValues(alpha: 0.16)),
+          ),
+          child: Column(
+            children: [
+              _billRow(
+                isParked ? 'Parking fee' : 'Booking fee (1st hour)',
+                Formatters.rupiah(t.bill?.biayaDasar ?? t.biayaTotal),
+              ),
+              if ((t.bill?.dendaOverstay ?? 0) > 0)
+                _billRow('Overstay fine', Formatters.rupiah(t.bill!.dendaOverstay), valueColor: AppColors.redText),
+              if ((t.bill?.nominalBayarQris ?? t.nominalBayarQris) > 0)
+                _billRow(
+                  'Paid (QRIS)',
+                  '-${Formatters.rupiah(t.bill?.nominalBayarQris ?? t.nominalBayarQris)}',
+                  valueColor: AppColors.greenText,
+                ),
+              const SizedBox(height: 4),
+              Divider(height: 16, color: AppColors.brand.withValues(alpha: 0.16)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    due == 0 ? 'Paid in full' : (isParked ? 'Remaining balance' : 'Amount due'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.brand),
+                  ),
+                  Text(
+                    Formatters.rupiah(due),
+                    style: AppTheme.mono(
+                      fontSize: 22,
+                      color: due == 0 ? AppColors.greenText : AppColors.brand,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        if (due > 0)
+          ElevatedButton(
+            onPressed: _busy ? null : () => _openQrisSheet(t),
+            child: Text(isParked ? 'Pay Balance via QRIS' : 'Pay Booking via QRIS'),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.greenBg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.greenBorder),
+            ),
+            child: Text(
+              isParked
+                  ? 'Paid in full. Show the QR code above at the exit gate.'
+                  : 'Booking fee paid. Arrive within 15 minutes of your scheduled time.',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.greenText),
+            ),
+          ),
+
+        if (t.isBooked) ...[
+          const SizedBox(height: 10),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.red,
+              side: const BorderSide(color: AppColors.redBorder),
+            ),
+            onPressed: _busy ? null : () => _confirmCancel(t),
+            child: const Text('Cancel Booking'),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _kvRow(String label, String value, {bool mono = false, Color? valueColor}) {
+  Widget _infoCell(String label, String value, {bool mono = false, Color? valueColor}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.inkMuted)),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: mono
+                ? AppTheme.mono(fontSize: 13, fontWeight: FontWeight.w600, color: valueColor ?? AppColors.ink)
+                : TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: valueColor ?? AppColors.ink),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _billRow(String label, String value, {Color? valueColor}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: AppColors.ink2)),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: mono
-                  ? AppTheme.mono(fontSize: 13, color: valueColor ?? AppColors.ink)
-                  : TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: valueColor ?? AppColors.ink),
-            ),
-          ),
+          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.ink2)),
+          Text(value, style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: valueColor ?? AppColors.ink)),
         ],
       ),
     );
@@ -496,52 +520,48 @@ class _TicketScreenState extends State<TicketScreen> {
 
   Widget _buildHistoryRow(ActiveTicket h) {
     final completed = h.statusParkir == 'selesai';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(h.namaLokasi, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text(
-                  '${h.platFormatted} · Slot ${h.kodeSlot}',
-                  style: AppTheme.mono(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.ink2),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
             children: [
-              Text(
-                completed ? Formatters.rupiah(h.biayaTotal) : 'Cancelled',
-                style: AppTheme.mono(
-                  fontSize: 12,
-                  color: completed ? AppColors.ink : AppColors.inkMuted,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(h.namaLokasi, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${h.platFormatted}  Slot ${h.kodeSlot}',
+                      style: AppTheme.mono(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.ink2),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                completed ? 'Completed' : 'Cancelled',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: completed ? AppColors.greenText : AppColors.inkMuted,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    completed ? Formatters.rupiah(h.biayaTotal) : '-',
+                    style: AppTheme.mono(fontSize: 13, color: completed ? AppColors.ink : AppColors.inkMuted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    completed ? 'Completed' : 'Cancelled',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: completed ? AppColors.greenText : AppColors.inkMuted,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+        const Divider(height: 1, color: AppColors.line),
+      ],
     );
   }
 }
@@ -628,12 +648,11 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
       if (paid) {
         await _onPaymentConfirmed();
       } else if (!silent) {
-        setState(() => _statusMsg = 'Still waiting for payment settlement from Midtrans.');
+        setState(() => _statusMsg = 'Still waiting for Midtrans settlement.');
       }
     } on ApiException catch (e) {
       if (mounted && !silent) setState(() => _statusMsg = e.message);
     } catch (_) {
-      // Ignore transient network hiccups during silent background polling
     } finally {
       if (mounted && !_paidSuccess) {
         if (!silent) {
@@ -669,34 +688,27 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
     if (_paidSuccess) {
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
+          padding: const EdgeInsets.fromLTRB(24, 34, 24, 38),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 80,
-                height: 80,
+                width: 76,
+                height: 76,
                 decoration: BoxDecoration(
                   color: AppColors.greenBg,
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.greenBorder, width: 2),
                 ),
-                child: const Icon(Icons.check_rounded, size: 46, color: AppColors.green),
+                child: const Icon(Icons.check_rounded, size: 42, color: AppColors.green),
               ),
-              const SizedBox(height: 18),
-              const Text(
-                'Payment Successful!',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
-              ),
+              const SizedBox(height: 16),
+              const Text('Payment Successful!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text(
-                Formatters.rupiah(_charge.grossAmount),
-                style: AppTheme.mono(fontSize: 22, color: AppColors.greenText),
-              ),
-              const SizedBox(height: 8),
+              Text(Formatters.rupiah(_charge.grossAmount), style: AppTheme.mono(fontSize: 22, color: AppColors.greenText)),
+              const SizedBox(height: 6),
               const Text(
-                'Your parking ticket has been updated automatically.',
-                textAlign: TextAlign.center,
+                'Your ticket has been updated automatically.',
                 style: TextStyle(fontSize: 13, color: AppColors.ink2),
               ),
             ],
@@ -709,56 +721,43 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(color: AppColors.lineStrong, borderRadius: BorderRadius.circular(99)),
               ),
             ),
-            const SizedBox(height: 14),
-            const Text(
-              'QRIS Payment',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
+            const SizedBox(height: 16),
+            const Text('QRIS Payment', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text(
               Formatters.rupiah(_charge.grossAmount),
               textAlign: TextAlign.center,
-              style: AppTheme.mono(fontSize: 24, color: AppColors.brand),
+              style: AppTheme.mono(fontSize: 26, color: AppColors.brand),
             ),
             const SizedBox(height: 8),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.brandSoft,
-                  borderRadius: BorderRadius.circular(99),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 11,
+                  height: 11,
+                  child: CircularProgressIndicator(strokeWidth: 1.8, color: AppColors.green),
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 10,
-                      height: 10,
-                      child: CircularProgressIndicator(strokeWidth: 1.8, color: AppColors.brand),
-                    ),
-                    SizedBox(width: 7),
-                    Text(
-                      'Waiting for payment · Auto-checking...',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.brand),
-                    ),
-                  ],
+                SizedBox(width: 7),
+                Text(
+                  'Waiting for payment · Auto-checking',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.ink2),
                 ),
-              ),
+              ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Center(
               child: Container(
                 padding: const EdgeInsets.all(14),
@@ -777,45 +776,30 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Order ID: ${_charge.orderId}',
+              'Order ${_charge.orderId}',
               textAlign: TextAlign.center,
               style: AppTheme.mono(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkMuted),
             ),
             if (hasSimulatorUrl) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(40),
-                  foregroundColor: AppColors.brand,
-                  side: const BorderSide(color: AppColors.lineStrong),
-                ),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(40)),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: _charge.qrUrl!));
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Copied QR Image URL — paste it in Midtrans QRIS Simulator.'),
+                      content: Text('Copied QR Image URL — paste in Midtrans Simulator v2.'),
                       duration: Duration(seconds: 3),
                     ),
                   );
                 },
                 icon: const Icon(Icons.copy_rounded, size: 15),
-                label: const Text('Copy QR Image URL (Midtrans Simulator)', style: TextStyle(fontSize: 12)),
+                label: const Text('Copy QR Image URL (Midtrans Simulator)'),
               ),
             ],
             if (_statusMsg != null) ...[
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.orangeBg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _statusMsg!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: AppColors.orangeText),
-                ),
-              ),
+              InlineAlert(message: _statusMsg!, isError: false),
             ],
             const SizedBox(height: 12),
             Row(
@@ -835,7 +819,7 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             TextButton(
               onPressed: _checking ? null : () => _check(simulate: true),
               child: const Text(

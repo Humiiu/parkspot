@@ -117,7 +117,7 @@ class _BookingScreenState extends State<BookingScreen> {
   void _pickNearestSlot() {
     if (_recommendedSlotId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No available slots for the selected time window.')),
+        const SnackBar(content: Text('No available slots for this time window.')),
       );
       return;
     }
@@ -127,12 +127,6 @@ class _BookingScreenState extends State<BookingScreen> {
       }
       _selectedSlotId = _recommendedSlotId;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Selected nearest slot: $_recommendedSlotId'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
   }
 
   Future<void> _pickArrivalDateTime() async {
@@ -151,16 +145,14 @@ class _BookingScreenState extends State<BookingScreen> {
     );
     if (pickedTime == null || !mounted) return;
 
-    final combined = DateTime(
-      pickedDate.year,
-      pickedDate.month,
-      pickedDate.day,
-      pickedTime.hour,
-      pickedTime.minute,
-    );
-
     setState(() {
-      _arrivalTime = combined;
+      _arrivalTime = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
       _selectedSlotId = null;
     });
     await _loadAvailability();
@@ -188,7 +180,7 @@ class _BookingScreenState extends State<BookingScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Slot booked! Complete QRIS payment in Active Ticket.')),
+        const SnackBar(content: Text('Slot booked. Complete QRIS payment on your ticket.')),
       );
       Navigator.pop(context, true);
     } on ApiException catch (e) {
@@ -206,7 +198,16 @@ class _BookingScreenState extends State<BookingScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        title: Text(widget.location.namaLokasi, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.location.namaLokasi, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              'Reserve parking slot',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.ink2),
+            ),
+          ],
+        ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: AppColors.line),
@@ -218,284 +219,385 @@ class _BookingScreenState extends State<BookingScreen> {
               children: [
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
                     children: [
                       if (_error != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          margin: const EdgeInsets.only(bottom: 14),
-                          decoration: BoxDecoration(
-                            color: AppColors.redBg,
-                            borderRadius: BorderRadius.circular(8),
-                            border: const Border(left: BorderSide(color: AppColors.red, width: 4)),
-                          ),
-                          child: Text(_error!, style: const TextStyle(fontSize: 13, color: AppColors.redText)),
-                        ),
+                        InlineAlert(message: _error!),
+                        const SizedBox(height: 16),
                       ],
 
-                      // 1. Vehicle Picker
-                      _sectionCard(
-                        title: '1. Select Vehicle',
-                        child: _vehicles.isEmpty
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const Text(
-                                    'You have no registered vehicles yet. Add a license plate first before booking.',
-                                    style: TextStyle(fontSize: 13, color: AppColors.ink2),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton(
-                                    onPressed: widget.onNeedAddVehicle,
-                                    child: const Text('Add Vehicle'),
-                                  ),
-                                ],
-                              )
-                            : Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: _vehicles.map((v) {
-                                  final active = _selectedVehicle?.platNomorClean == v.platNomorClean;
-                                  return InkWell(
-                                    onTap: () async {
-                                      setState(() {
-                                        _selectedVehicle = v;
-                                        _selectedSlotId = null;
-                                      });
-                                      await _loadAvailability();
-                                    },
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: active ? AppColors.brandSoft : AppColors.surface,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: active ? AppColors.brand : AppColors.lineStrong,
-                                          width: active ? 1.5 : 1,
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(v.platFormatted, style: AppTheme.mono(fontSize: 13, color: AppColors.ink)),
-                                          Text(
-                                            v.typeLabel,
-                                            style: const TextStyle(fontSize: 11, color: AppColors.ink2),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
+                      // Vehicle selector
+                      const Text(
+                        'Vehicle',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink),
                       ),
-                      const SizedBox(height: 14),
-
-                      // 2. Time-First Schedule + Buffer 30 min
-                      _sectionCard(
-                        title: '2. Arrival Time & Duration',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            InkWell(
-                              onTap: _pickArrivalDateTime,
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: AppColors.lineStrong),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.schedule_rounded, size: 18, color: AppColors.brand),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        '${DateFormat('dd MMM yyyy · HH:mm').format(_arrivalTime)} WIB',
-                                        style: AppTheme.mono(fontSize: 13),
-                                      ),
-                                    ),
-                                    const Text(
-                                      'Change',
-                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.brand2),
-                                    ),
-                                  ],
+                      const SizedBox(height: 8),
+                      if (_vehicles.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.line),
+                          ),
+                          child: Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Add a license plate before booking.',
+                                  style: TextStyle(fontSize: 13, color: AppColors.ink2),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text('Duration', style: TextStyle(fontSize: 12, color: AppColors.ink2)),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              children: [1, 2, 3, 4, 6].map((hr) {
-                                final active = _durationHours == hr;
-                                return ChoiceChip(
-                                  label: Text('$hr hr'),
-                                  selected: active,
-                                  selectedColor: AppColors.brandSoft,
-                                  side: BorderSide(color: active ? AppColors.brand : AppColors.lineStrong),
-                                  labelStyle: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                    color: active ? AppColors.brand : AppColors.ink,
-                                  ),
-                                  onSelected: (_) async {
+                              const SizedBox(width: 10),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(100, 36),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                ),
+                                onPressed: widget.onNeedAddVehicle,
+                                child: const Text('Add plate'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: _vehicles.map((v) {
+                              final active = _selectedVehicle?.platNomorClean == v.platNomorClean;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: InkWell(
+                                  onTap: () async {
                                     setState(() {
-                                      _durationHours = hr;
+                                      _selectedVehicle = v;
                                       _selectedSlotId = null;
                                     });
                                     await _loadAvailability();
                                   },
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: active ? AppColors.brandSoft : AppColors.surface,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: active ? AppColors.brand : AppColors.lineStrong,
+                                        width: active ? 1.5 : 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          v.platFormatted,
+                                          style: AppTheme.mono(
+                                            fontSize: 13,
+                                            color: active ? AppColors.brand : AppColors.ink,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          v.typeLabel,
+                                          style: const TextStyle(fontSize: 11, color: AppColors.ink2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+
+                      const SizedBox(height: 18),
+                      const Divider(height: 1, color: AppColors.line),
+                      const SizedBox(height: 18),
+
+                      // Time-first schedule
+                      const Text(
+                        'Arrival & duration',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink),
+                      ),
+                      const SizedBox(height: 8),
+                      InkWell(
+                        onTap: _pickArrivalDateTime,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.lineStrong),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.schedule_rounded, size: 18, color: AppColors.brand),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '${DateFormat('dd MMM yyyy, HH:mm').format(_arrivalTime)} WIB',
+                                  style: AppTheme.mono(fontSize: 13),
+                                ),
+                              ),
+                              const Text(
+                                'Change',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.brand2),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Clean segmented duration selector (no Material ChoiceChips)
+                      Row(
+                        children: [1, 2, 3, 4, 6].map((hr) {
+                          final active = _durationHours == hr;
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(right: hr == 6 ? 0 : 6),
+                              child: InkWell(
+                                onTap: () async {
+                                  setState(() {
+                                    _durationHours = hr;
+                                    _selectedSlotId = null;
+                                  });
+                                  await _loadAvailability();
+                                },
+                                borderRadius: BorderRadius.circular(7),
+                                child: Container(
+                                  height: 38,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: active ? AppColors.brandSoft : AppColors.surface,
+                                    borderRadius: BorderRadius.circular(7),
+                                    border: Border.all(
+                                      color: active ? AppColors.brand : AppColors.lineStrong,
+                                      width: active ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${hr}h',
+                                    style: AppTheme.mono(
+                                      fontSize: 13,
+                                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                      color: active ? AppColors.brand : AppColors.ink2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Window ${DateFormat('HH:mm').format(_arrivalTime)} - ${DateFormat('HH:mm').format(endTime)} WIB (reserved until ${DateFormat('HH:mm').format(bufferEnd)} incl. ${_bufferMinutes}m buffer)',
+                        style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                      ),
+
+                      const SizedBox(height: 18),
+                      const Divider(height: 1, color: AppColors.line),
+                      const SizedBox(height: 16),
+
+                      // Parking Map header + Nearest slot action
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Parking map',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink),
+                          ),
+                          InkWell(
+                            onTap: _pickNearestSlot,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: const [
+                                  Icon(Icons.near_me_rounded, size: 14, color: AppColors.brand2),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Pick nearest slot',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.brand2),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Flat underline zone tabs
+                      if (_zones.isNotEmpty)
+                        Container(
+                          decoration: const BoxDecoration(
+                            border: Border(bottom: BorderSide(color: AppColors.line)),
+                          ),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: _zones.map((z) {
+                                final active = z.idZona == _selectedZoneId;
+                                final areaName = _areas
+                                    .where((a) => a.idArea == z.idArea)
+                                    .map((a) => a.namaArea)
+                                    .firstOrNull;
+                                final title = areaName != null ? '${z.namaZona} ($areaName)' : z.namaZona;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 18),
+                                  child: GestureDetector(
+                                    onTap: () => setState(() => _selectedZoneId = z.idZona),
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Container(
+                                      padding: const EdgeInsets.only(bottom: 9),
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: active ? AppColors.brand : Colors.transparent,
+                                            width: 2.2,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        title,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                          color: active ? AppColors.brand : AppColors.ink2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 );
                               }).toList(),
                             ),
-                            const SizedBox(height: 10),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: AppColors.fill,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Window: ${DateFormat('HH:mm').format(_arrivalTime)} - ${DateFormat('HH:mm').format(endTime)} WIB · +$_bufferMinutes min buffer until ${DateFormat('HH:mm').format(bufferEnd)} WIB',
-                                style: const TextStyle(fontSize: 12, color: AppColors.ink2),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // 3. Real-time 2x6 Parking Map (StreamBuilder)
-                      _sectionCard(
-                        title: '3. Choose Slot (Live Map)',
-                        trailing: TextButton.icon(
-                          onPressed: _pickNearestSlot,
-                          icon: const Icon(Icons.near_me_rounded, size: 16),
-                          label: const Text('Nearest Slot', style: TextStyle(fontWeight: FontWeight.w700)),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.brand,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: Size.zero,
                           ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Zone tabs
-                            if (_zones.isNotEmpty)
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
+                      const SizedBox(height: 14),
+
+                      // Real-time Firebase StreamBuilder: iconic 2x6 vertical bay layout with center LANE
+                      StreamBuilder<Map<String, ParkingSlot>>(
+                        stream: _fb.streamLocationSlots(widget.location.idLokasi),
+                        builder: (context, snapshot) {
+                          final liveMap = snapshot.data ?? {};
+                          final merged = <ParkingSlot>[];
+                          final source = _scheduleSlots.isNotEmpty ? _scheduleSlots : liveMap;
+
+                          int freeCount = 0;
+                          int bookedCount = 0;
+                          int occupiedCount = 0;
+
+                          for (final slot in source.values) {
+                            if (_selectedZoneId != null && slot.idZona != _selectedZoneId) {
+                              continue;
+                            }
+                            final live = liveMap[slot.idSlot];
+                            var status = live?.statusLampu ?? slot.statusLampu;
+                            if (slot.statusLampu == 'oranye' && status == 'hijau') {
+                              status = 'oranye';
+                            }
+                            if (status == 'hijau') {
+                              freeCount++;
+                            } else if (status == 'oranye') {
+                              bookedCount++;
+                            } else {
+                              occupiedCount++;
+                            }
+                            merged.add(slot.copyWith(statusLampu: status));
+                          }
+                          merged.sort((a, b) => a.posisiGrid.compareTo(b.posisiGrid));
+
+                          if (merged.isEmpty) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 28),
+                              child: Center(
+                                child: Text('No slots in this zone.', style: TextStyle(color: AppColors.ink2)),
+                              ),
+                            );
+                          }
+
+                          final leftCol = merged.take(6).toList();
+                          final rightCol = merged.skip(6).take(6).toList();
+
+                          return Column(
+                            children: [
+                              // Compact 3-color legend with live counts (matches guest/denah.blade.php)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  _legendBox(AppColors.greenBg, AppColors.greenBorder, 'Available ($freeCount)'),
+                                  _legendBox(AppColors.orangeBg, AppColors.orangeBorder, 'Booked ($bookedCount)'),
+                                  _legendBox(AppColors.redBg, AppColors.redBorder, 'Occupied ($occupiedCount)'),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+
+                              // 2 columns x 6 rows + vertical LANE bar in center
+                              IntrinsicHeight(
                                 child: Row(
-                                  children: _zones.map((z) {
-                                    final active = z.idZona == _selectedZoneId;
-                                    final areaName = _areas
-                                        .where((a) => a.idArea == z.idArea)
-                                        .map((a) => a.namaArea)
-                                        .firstOrNull;
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: ChoiceChip(
-                                        label: Text(areaName != null ? '${z.namaZona} ($areaName)' : z.namaZona),
-                                        selected: active,
-                                        selectedColor: AppColors.brandSoft,
-                                        side: BorderSide(color: active ? AppColors.brand : AppColors.lineStrong),
-                                        labelStyle: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                          color: active ? AppColors.brand : AppColors.ink,
-                                        ),
-                                        onSelected: (_) => setState(() => _selectedZoneId = z.idZona),
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        children: leftCol
+                                            .map((s) => Padding(
+                                                  padding: const EdgeInsets.only(bottom: 9),
+                                                  child: _buildSlotBay(s),
+                                                ))
+                                            .toList(),
                                       ),
-                                    );
-                                  }).toList(),
+                                    ),
+                                    Container(
+                                      width: 36,
+                                      margin: const EdgeInsets.only(left: 10, right: 10, bottom: 9),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surfaceSubtle,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: AppColors.line),
+                                      ),
+                                      child: const Center(
+                                        child: RotatedBox(
+                                          quarterTurns: 3,
+                                          child: Text(
+                                            'LANE',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: 3,
+                                              color: AppColors.inkMuted,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Column(
+                                        children: rightCol
+                                            .map((s) => Padding(
+                                                  padding: const EdgeInsets.only(bottom: 9),
+                                                  child: _buildSlotBay(s),
+                                                ))
+                                            .toList(),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            const SizedBox(height: 12),
-
-                            // Official 3-color legend (no overstay label for Member privacy)
-                            Row(
-                              children: [
-                                _legendDot(AppColors.green, 'Available'),
-                                const SizedBox(width: 14),
-                                _legendDot(AppColors.orange, 'Booked'),
-                                const SizedBox(width: 14),
-                                _legendDot(AppColors.red, 'Occupied'),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Real-time Firebase StreamBuilder merged with schedule conflicts
-                            StreamBuilder<Map<String, ParkingSlot>>(
-                              stream: _fb.streamLocationSlots(widget.location.idLokasi),
-                              builder: (context, snapshot) {
-                                final liveMap = snapshot.data ?? {};
-                                final merged = <ParkingSlot>[];
-                                final source = _scheduleSlots.isNotEmpty ? _scheduleSlots : liveMap;
-
-                                for (final slot in source.values) {
-                                  if (_selectedZoneId != null && slot.idZona != _selectedZoneId) {
-                                    continue;
-                                  }
-                                  final live = liveMap[slot.idSlot];
-                                  var status = live?.statusLampu ?? slot.statusLampu;
-                                  // Respect schedule conflict orange from time-first API
-                                  if (slot.statusLampu == 'oranye' && status == 'hijau') {
-                                    status = 'oranye';
-                                  }
-                                  merged.add(slot.copyWith(statusLampu: status));
-                                }
-                                merged.sort((a, b) => a.posisiGrid.compareTo(b.posisiGrid));
-
-                                if (merged.isEmpty) {
-                                  return const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 20),
-                                    child: Center(
-                                      child: Text('No slots in this zone.', style: TextStyle(color: AppColors.ink2)),
-                                    ),
-                                  );
-                                }
-
-                                final topRow = merged.take(6).toList();
-                                final bottomRow = merged.skip(6).take(6).toList();
-
-                                return Column(
-                                  children: [
-                                    _buildSlotRow(topRow),
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.fill,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: const Text(
-                                        'Driving lane',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    if (bottomRow.isNotEmpty) _buildSlotRow(bottomRow),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
-                        ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
                 ),
 
-                // Sticky bottom checkout summary bar
+                // Clean bottom checkout bar
                 Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
                   decoration: const BoxDecoration(
                     color: AppColors.surface,
                     border: Border(top: BorderSide(color: AppColors.line)),
@@ -510,20 +612,20 @@ class _BookingScreenState extends State<BookingScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                _selectedSlotId != null ? 'Slot $_selectedSlotId · Booking Fee (1st hr)' : 'Select a green slot',
+                                _selectedSlotId != null ? 'Slot $_selectedSlotId (1st hr fee)' : 'Tap an available slot',
                                 style: const TextStyle(fontSize: 12, color: AppColors.ink2),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 Formatters.rupiah(_bookingFee),
-                                style: AppTheme.mono(fontSize: 18, color: AppColors.ink),
+                                style: AppTheme.mono(fontSize: 19, color: AppColors.brand),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 14),
                         SizedBox(
-                          width: 170,
+                          width: 156,
                           child: ElevatedButton(
                             onPressed: (_submitting || _vehicles.isEmpty || _selectedSlotId == null)
                                 ? null
@@ -546,56 +648,49 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  Widget _buildSlotRow(List<ParkingSlot> rowSlots) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-        childAspectRatio: 1.55,
-      ),
-      itemCount: rowSlots.length,
-      itemBuilder: (context, index) {
-        final slot = rowSlots[index];
-        final isSelected = _selectedSlotId == slot.idSlot;
-        final isRecommended = _recommendedSlotId == slot.idSlot;
+  Widget _buildSlotBay(ParkingSlot slot) {
+    final isSelected = _selectedSlotId == slot.idSlot;
+    final isRecommended = _recommendedSlotId == slot.idSlot;
 
-        Color bg;
-        Color border;
-        Color text;
-        String label;
+    Color bg;
+    Color border;
+    Color text;
+    String label;
 
-        if (slot.isAvailable) {
-          bg = isSelected ? AppColors.brand : AppColors.greenBg;
-          border = isSelected ? AppColors.brand : AppColors.greenBorder;
-          text = isSelected ? Colors.white : AppColors.greenText;
-          label = isSelected ? 'Selected' : (isRecommended ? 'Nearest' : 'Available');
-        } else if (slot.isBooked) {
-          bg = AppColors.orangeBg;
-          border = AppColors.orangeBorder;
-          text = AppColors.orangeText;
-          label = 'Booked';
-        } else {
-          bg = AppColors.redBg;
-          border = AppColors.redBorder;
-          text = AppColors.redText;
-          label = 'Occupied';
-        }
+    if (slot.isAvailable) {
+      bg = isSelected ? AppColors.brand : AppColors.greenBg;
+      border = isSelected ? AppColors.brand : AppColors.greenBorder;
+      text = isSelected ? Colors.white : AppColors.greenText;
+      label = isSelected ? 'Selected' : (isRecommended ? 'Nearest' : 'Available');
+    } else if (slot.isBooked) {
+      bg = AppColors.orangeBg;
+      border = AppColors.orangeBorder;
+      text = AppColors.orangeText;
+      label = 'Booked';
+    } else {
+      bg = AppColors.redBg;
+      border = AppColors.redBorder;
+      text = AppColors.redText;
+      label = 'Occupied';
+    }
 
-        return InkWell(
-          onTap: slot.isAvailable ? () => setState(() => _selectedSlotId = slot.idSlot) : null,
+    return InkWell(
+      onTap: slot.isAvailable ? () => setState(() => _selectedSlotId = slot.idSlot) : null,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: bg,
           borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: border, width: isSelected ? 2 : 1.2),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          border: Border.all(color: border, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   slot.kodeSlot,
@@ -604,51 +699,42 @@ class _BookingScreenState extends State<BookingScreen> {
                     color: isSelected ? Colors.white : AppColors.ink,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: text),
-                ),
+                if (isSelected)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text('You', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white)),
+                  ),
               ],
             ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _sectionCard({required String title, Widget? trailing, required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink)),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
+            Text(
+              label,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: text),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _legendDot(Color color, String label) {
+  Widget _legendBox(Color bg, Color border, String label) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: border, width: 1.2),
+          ),
+        ),
         const SizedBox(width: 5),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.ink2)),
+        Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.ink2)),
       ],
     );
   }

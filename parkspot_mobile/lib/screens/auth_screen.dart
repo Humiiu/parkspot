@@ -51,7 +51,7 @@ class _AuthScreenState extends State<AuthScreen> {
             _emailCtrl.text.trim().isEmpty ||
             _usernameCtrl.text.trim().length < 4 ||
             _passwordCtrl.text.length < 6) {
-          throw ApiException('Please complete all fields (username min. 4 chars, password min. 6 chars).');
+          throw ApiException('Fill in all fields (username min. 4 chars, password min. 6 chars).');
         }
         user = await _api.registerMember(
           namaLengkap: _nameCtrl.text,
@@ -61,7 +61,7 @@ class _AuthScreenState extends State<AuthScreen> {
         );
       } else {
         if (_identifierCtrl.text.trim().isEmpty || _passwordCtrl.text.isEmpty) {
-          throw ApiException('Please enter your email or username and password.');
+          throw ApiException('Enter your email or username and password.');
         }
         user = await _api.login(_identifierCtrl.text, _passwordCtrl.text);
       }
@@ -92,38 +92,24 @@ class _AuthScreenState extends State<AuthScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: AppColors.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: const Text('Server Connection', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          title: const Text('Server connection', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Set your ParkSpot Laravel server address:',
-                  style: TextStyle(fontSize: 13, color: AppColors.ink2),
-                ),
-                const SizedBox(height: 12),
-                TextField(
+                LabeledField(
+                  label: 'Server URL',
                   controller: ctrl,
+                  hint: 'http://127.0.0.1:8000',
                   style: AppTheme.mono(fontSize: 13),
-                  decoration: const InputDecoration(
-                    labelText: 'Server URL',
-                    hintText: 'http://127.0.0.1:8000',
-                  ),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                Row(
                   children: [
-                    ActionChip(
-                      label: const Text('USB (127.0.0.1)', style: TextStyle(fontSize: 11)),
-                      onPressed: () => ctrl.text = 'http://127.0.0.1:8000',
-                    ),
-                    ActionChip(
-                      label: const Text('Emulator (10.0.2.2)', style: TextStyle(fontSize: 11)),
-                      onPressed: () => ctrl.text = 'http://10.0.2.2:8000',
-                    ),
+                    _presetButton('USB (127.0.0.1)', () => ctrl.text = 'http://127.0.0.1:8000'),
+                    const SizedBox(width: 8),
+                    _presetButton('Emulator (10.0.2.2)', () => ctrl.text = 'http://10.0.2.2:8000'),
                   ],
                 ),
                 if (testResult != null) ...[
@@ -134,9 +120,6 @@ class _AuthScreenState extends State<AuthScreen> {
                     decoration: BoxDecoration(
                       color: testOk == true ? AppColors.greenBg : AppColors.redBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: testOk == true ? AppColors.greenBorder : AppColors.redBorder,
-                      ),
                     ),
                     child: Text(
                       testResult!,
@@ -166,17 +149,14 @@ class _AuthScreenState extends State<AuthScreen> {
                         testOk = ok;
                         testResult = ok
                             ? 'Connected to ParkSpot API v2.'
-                            : 'Cannot reach server. Ensure Laravel is running and USB adb reverse or Wi-Fi is active.';
+                            : 'Cannot reach server. Check Laravel server and USB adb reverse.';
                       });
                     },
               child: Text(testing ? 'Testing...' : 'Test'),
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(minimumSize: const Size(88, 40)),
+              style: ElevatedButton.styleFrom(minimumSize: const Size(84, 38)),
               onPressed: () async {
                 await _session.setBaseUrl(ctrl.text);
                 if (ctx.mounted) Navigator.pop(ctx);
@@ -189,196 +169,182 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  Widget _presetButton(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.fill,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.ink2)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned(
-              top: 8,
-              right: 8,
-              child: IconButton(
-                tooltip: 'Server settings',
-                onPressed: _openServerSettings,
-                icon: const Icon(Icons.tune_rounded, color: AppColors.ink2, size: 22),
-              ),
-            ),
-            Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Center(child: ParkSpotLogo(markHeight: 38, fontSize: 26)),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Book slots ahead, track live parking, and pay via QRIS.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: AppColors.ink2),
-                      ),
-                      const SizedBox(height: 28),
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.line),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Mode switcher (Sign In / Create Account)
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: AppColors.fill,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  _tabButton('Sign In', !_isRegister, () {
-                                    setState(() {
-                                      _isRegister = false;
-                                      _error = null;
-                                    });
-                                  }),
-                                  _tabButton('Create Account', _isRegister, () {
-                                    setState(() {
-                                      _isRegister = true;
-                                      _error = null;
-                                    });
-                                  }),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            if (_error != null) ...[
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppColors.redBg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: const Border(
-                                    left: BorderSide(color: AppColors.red, width: 4),
-                                  ),
-                                ),
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(
-                                    color: AppColors.redText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                            if (_isRegister) ...[
-                              TextField(
-                                controller: _nameCtrl,
-                                textCapitalization: TextCapitalization.words,
-                                decoration: const InputDecoration(
-                                  labelText: 'Full Name',
-                                  hintText: 'Enter your full name',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _emailCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  hintText: 'name@email.com',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _usernameCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Username',
-                                  hintText: 'Minimum 4 characters',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ] else ...[
-                              TextField(
-                                controller: _identifierCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: const InputDecoration(
-                                  labelText: 'Email or Username',
-                                  hintText: 'Enter email or username',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            TextField(
-                              controller: _passwordCtrl,
-                              obscureText: _obscurePass,
-                              onSubmitted: (_) => _loading ? null : _submit(),
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                hintText: _isRegister ? 'Minimum 6 characters' : 'Enter password',
-                                suffixIcon: IconButton(
-                                  onPressed: () => setState(() => _obscurePass = !_obscurePass),
-                                  icon: Icon(
-                                    _obscurePass ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                    size: 20,
-                                    color: AppColors.ink2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            ElevatedButton(
-                              onPressed: _loading ? null : _submit,
-                              child: _loading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(_isRegister ? 'Create Member Account' : 'Sign In'),
-                            ),
-                          ],
-                        ),
+                      const ParkSpotLogo(markHeight: 30, fontSize: 21),
+                      IconButton(
+                        tooltip: 'Server connection',
+                        onPressed: _openServerSettings,
+                        icon: const Icon(Icons.tune_rounded, color: AppColors.ink2, size: 21),
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 36),
+                  Text(
+                    _isRegister ? 'Create your account' : 'Sign in to ParkSpot',
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _isRegister
+                        ? 'Register as a member to reserve slots and manage vehicles.'
+                        : 'Enter your account details to continue.',
+                    style: const TextStyle(fontSize: 14, color: AppColors.ink2),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Flat underline tabs (matches ParkSpot Web v2)
+                  Container(
+                    decoration: const BoxDecoration(
+                      border: Border(bottom: BorderSide(color: AppColors.line)),
+                    ),
+                    child: Row(
+                      children: [
+                        _tab('Sign In', !_isRegister, () {
+                          setState(() {
+                            _isRegister = false;
+                            _error = null;
+                          });
+                        }),
+                        const SizedBox(width: 24),
+                        _tab('Create Account', _isRegister, () {
+                          setState(() {
+                            _isRegister = true;
+                            _error = null;
+                          });
+                        }),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  if (_error != null) ...[
+                    InlineAlert(message: _error!),
+                    const SizedBox(height: 18),
+                  ],
+
+                  if (_isRegister) ...[
+                    LabeledField(
+                      label: 'Full name',
+                      controller: _nameCtrl,
+                      hint: 'e.g. Andi Pratama',
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                    const SizedBox(height: 14),
+                    LabeledField(
+                      label: 'Email',
+                      controller: _emailCtrl,
+                      hint: 'name@email.com',
+                      keyboardType: TextInputType.emailAddress,
+                    ),
+                    const SizedBox(height: 14),
+                    LabeledField(
+                      label: 'Username',
+                      controller: _usernameCtrl,
+                      hint: 'Minimum 4 characters',
+                    ),
+                    const SizedBox(height: 14),
+                  ] else ...[
+                    LabeledField(
+                      label: 'Email or username',
+                      controller: _identifierCtrl,
+                      hint: 'Enter your email or username',
+                      keyboardType: TextInputType.emailAddress,
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+
+                  LabeledField(
+                    label: 'Password',
+                    controller: _passwordCtrl,
+                    hint: _isRegister ? 'Minimum 6 characters' : 'Enter your password',
+                    obscureText: _obscurePass,
+                    onSubmitted: (_) => _loading ? null : _submit(),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => _obscurePass = !_obscurePass),
+                      icon: Icon(
+                        _obscurePass ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        size: 20,
+                        color: AppColors.ink2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  ElevatedButton(
+                    onPressed: _loading ? null : _submit,
+                    child: _loading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                          )
+                        : Text(_isRegister ? 'Create Member Account' : 'Sign In'),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _tabButton(String label, bool active, VoidCallback onTap) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: active ? AppColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            border: active ? Border.all(color: AppColors.line) : null,
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active ? AppColors.brand : AppColors.ink2,
+  Widget _tab(String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.only(bottom: 11),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: active ? AppColors.brand : Colors.transparent,
+              width: 2.5,
             ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? AppColors.brand : AppColors.ink2,
           ),
         ),
       ),
