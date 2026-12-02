@@ -645,9 +645,15 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-[#52525B] mb-1">NFC Card UID</label>
-                        <input type="text" name="kartu_uid_nfc" id="u_nfc" placeholder="Optional (staff only)"
-                               class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 font-mono text-xs uppercase">
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-semibold text-[#52525B]">NFC Card UID</label>
+                            <span id="admin-nfc-status" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2E5A88]">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse"></span>
+                                Ready for phone NFC tap
+                            </span>
+                        </div>
+                        <input type="text" name="kartu_uid_nfc" id="u_nfc" placeholder="Tap card on NFC bridge or enter UID"
+                               class="w-full h-9 rounded-lg border border-[#D4D4D8] px-3 font-mono text-xs uppercase transition-colors">
                     </div>
                     <div class="flex items-center gap-2 pt-1">
                         <input type="hidden" name="status_aktif" value="0">
@@ -785,5 +791,50 @@ function resetUserForm() {
     document.getElementById('u_id_user').value = '';
     document.getElementById('u_aktif').checked = true;
 }
+(function () {
+    const nfcInput = document.getElementById('u_nfc');
+    const nfcStatus = document.getElementById('admin-nfc-status');
+    if (!nfcInput) return;
+
+    let lastSeq = null;
+    let polling = false;
+    async function initSeq() {
+        try {
+            const r = await fetch('/api/v2/nfc/latest', { headers: { 'Accept': 'application/json' } });
+            if (r.ok) {
+                const d = await r.json();
+                lastSeq = d.seq || 'init';
+            }
+        } catch (_) {
+            lastSeq = 'init';
+        }
+    }
+    initSeq();
+
+    setInterval(async () => {
+        if (polling || document.hidden || lastSeq === null) return;
+        polling = true;
+        try {
+            const r = await fetch('/api/v2/nfc/latest?since=' + encodeURIComponent(lastSeq), {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (r.ok) {
+                const d = await r.json();
+                if (d.has_tap && d.uid) {
+                    lastSeq = d.seq;
+                    nfcInput.value = d.uid;
+                    nfcInput.classList.add('border-[#16A34A]', 'bg-[#F0FDF4]');
+                    if (nfcStatus) {
+                        nfcStatus.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#16A34A]"></span> Captured: ' + d.uid;
+                    }
+                    setTimeout(() => nfcInput.classList.remove('border-[#16A34A]', 'bg-[#F0FDF4]'), 2500);
+                }
+            }
+        } catch (_) {
+        } finally {
+            polling = false;
+        }
+    }, 1500);
+})();
 </script>
 @endsection

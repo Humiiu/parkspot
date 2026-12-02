@@ -158,28 +158,49 @@
             ? 'flex-1 pb-3 text-sm font-bold border-b-2 border-[#1B365D] text-[#1B365D] cursor-pointer'
             : 'flex-1 pb-3 text-sm font-medium border-b-2 border-transparent text-[#52525B] cursor-pointer';
     }
-    // Auto-detect ketika Petugas men-tap kartu NFC lewat HP Samsung A54 -> langsung masuk Gate POS
+    // Auto-detect ketika kartu NFC ditempel ke HP NFC Bridge -> auto-isi UID & langsung submit buka shift
     (function () {
+        let lastSeq = null;
         let polling = false;
+        let submitted = false;
+
+        async function initSeq() {
+            try {
+                const r = await fetch('/api/v2/nfc/latest', { headers: { 'Accept': 'application/json' } });
+                if (r.ok) {
+                    const d = await r.json();
+                    lastSeq = d.seq || 'init';
+                }
+            } catch (_) {
+                lastSeq = 'init';
+            }
+        }
+        initSeq();
+
         setInterval(async () => {
-            if (polling || document.hidden) return;
+            if (polling || submitted || document.hidden || lastSeq === null) return;
             polling = true;
             try {
-                const res = await fetch('{{ route('pos.shift.status') }}', {
-                    headers: { 'Accept': 'application/json' },
-                    credentials: 'same-origin'
+                const res = await fetch('/api/v2/nfc/latest?since=' + encodeURIComponent(lastSeq), {
+                    headers: { 'Accept': 'application/json' }
                 });
                 if (res.ok) {
                     const data = await res.json();
-                    if (data.active && data.redirect) {
-                        window.location.href = data.redirect;
+                    if (data.has_tap && data.uid) {
+                        lastSeq = data.seq;
+                        submitted = true;
+                        switchOpenTab('nfc');
+                        const form = document.getElementById('form-open-nfc');
+                        const input = form?.querySelector('input[name="nfc_uid"]');
+                        if (input) input.value = data.uid;
+                        if (form) form.submit();
                     }
                 }
             } catch (_) {
             } finally {
                 polling = false;
             }
-        }, 2500);
+        }, 1200);
     })();
 </script>
 @endpush

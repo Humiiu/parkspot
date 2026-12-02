@@ -3,6 +3,7 @@ import '../models/parkspot_models.dart';
 import '../services/api_service.dart';
 import '../services/session_service.dart';
 import '../theme/app_theme.dart';
+import 'staff_nfc_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   final ValueChanged<MemberUser> onAuthenticated;
@@ -21,6 +22,28 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _loading = false;
   bool _obscurePass = true;
   String? _error;
+
+  int _logoTapCount = 0;
+  DateTime? _lastLogoTap;
+
+  void _handleSecretLogoTap() {
+    final now = DateTime.now();
+    if (_lastLogoTap == null || now.difference(_lastLogoTap!) > const Duration(seconds: 2)) {
+      _logoTapCount = 1;
+    } else {
+      _logoTapCount += 1;
+    }
+    _lastLogoTap = now;
+
+    if (_logoTapCount >= 5) {
+      _logoTapCount = 0;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NfcBridgeScreen(onOpenServerSettings: _openServerSettings),
+        ),
+      );
+    }
+  }
 
   final _identifierCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
@@ -64,6 +87,10 @@ class _AuthScreenState extends State<AuthScreen> {
           throw ApiException('Enter your email or username and password.');
         }
         user = await _api.login(_identifierCtrl.text, _passwordCtrl.text);
+        if (user.role != 'member') {
+          await _session.clearUser();
+          throw ApiException('This mobile app is for ParkSpot members only. Staff accounts sign in on the Web POS.');
+        }
       }
 
       if (!mounted) return;
@@ -201,7 +228,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const ParkSpotLogo(markHeight: 30, fontSize: 21),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _handleSecretLogoTap,
+                        child: const ParkSpotLogo(markHeight: 30, fontSize: 21),
+                      ),
                       IconButton(
                         tooltip: 'Server connection',
                         onPressed: _openServerSettings,

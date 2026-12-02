@@ -79,6 +79,9 @@
         </form>
     </div>
 </main>
+@php
+    $qrisStatusUrl = route('guest.qris.status', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token, 'order_id' => $orderId]);
+@endphp
 <script>
     function copyMidtransQrUrl() {
         const url = @json($qrUrl ?? '');
@@ -92,7 +95,7 @@
     }
 
     (function () {
-        const statusUrl = @json(route('guest.qris.status', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token, 'order_id' => $orderId]));
+        const statusUrl = @json($qrisStatusUrl);
         let checking = false;
         const timer = setInterval(async () => {
             if (checking || document.hidden) return;

@@ -79,7 +79,10 @@ Seluruh proposal, diagram, dan kode program menggunakan penamaan 12 entitas stan
      - Jika petugas lupa/mendadak tidak klik Tutup Shift, Admin maupun Owner dapat melakukan **Tutup Paksa Shift** (dicatat ke `log_aktivitas`) agar shift berikutnya tidak macet.
      - Format ekspor laporan rekap Owner: **PDF & Excel** (standar industri).
   2. **Absensi Buka Shift Tanpa Beli Alat Mahal (2 Pilihan Resmi — Opsi B Anti-Abuse)**:
-     - **Opsi Utama (Tap Kartu NFC via HP)**: Petugas menempelkan Kartu Identitas ke sensor NFC di HP Samsung Galaxy A54 milik pengguna $\rightarrow$ Web kasir di komputer otomatis terbuka (*clock-in*, `metode_absen = "nfc"`).
+     - **Opsi Utama (Tap Kartu NFC via HP — Arsitektur NFC Reader Bridge)**:
+       - **Aplikasi Mobile Flutter (`parkspot_mobile`) bersifat 100% PURE untuk Member** (tidak ada login maupun menu petugas/staff di aplikasi member).
+       - HP Samsung pengguna difungsikan murni sebagai **pengganti alat USB NFC Reader (*NFC Reader Bridge*)** yang dibuka lewat **trik tersembunyi** (ketuk logo `ParkSpot` 5× di halaman *Sign In*, tanpa login dan tanpa terhubung ke akun user mana pun).
+       - Setiap kali kartu fisik ditempelkan ke HP, HP hanya membaca **UID mentah kartu** lalu mengirimkannya langsung ke Web Laptop (`POST /api/v2/nfc/tap`). Web Laptop yang sedang dibuka otomatis menangkap UID tersebut sesuai konteks halaman: **Admin → Master Users** (auto-isi pendaftaran kartu petugas), **Petugas → Open Shift** (auto-isi & langsung buka shift), dan **Petugas → Close Shift** (auto-isi verifikasi tutup shift).
      - **Opsi Cadangan Darurat (Password Akun Petugas + 3 Pengaman Anti-Abuse)**: Jika kartu tertinggal atau NFC bermasalah, petugas dapat memakai **password akun petugasnya sendiri** dengan 3 kunci pengaman wajib:
        1. Tetap divalidasi harus sesuai **Master Jadwal Shift** (`master_jadwal_shift`) & cabang tugas (`assigned_id_lokasi`).
        2. Wajib mengisi **alasan darurat** $\rightarrow$ ditandai `metode_absen = "password_darurat"` dan dicatat otomatis ke `log_aktivitas` (notifikasi ke Admin/Owner).

@@ -12,6 +12,7 @@ use App\Services\ShiftService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class MobileApiController extends Controller
 {
@@ -488,6 +489,51 @@ class MobileApiController extends Controller
             $validated['kode_keluarga'] ?? null
         );
         return response()->json($res, $res['status'] ?? 200);
+    }
+
+    /**
+     * NFC Reader Bridge: HP Android murni sebagai alat scanner NFC pengirim UID mentah ke Web Laptop
+     * (dipakai oleh Admin daftar kartu, Petugas Open Shift, dan Petugas Close Shift).
+     */
+    public function nfcBridgeTap(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'uid' => 'required|string|max:64',
+        ]);
+        $uid = strtoupper(trim($validated['uid']));
+        $payload = [
+            'uid' => $uid,
+            'seq' => uniqid('nfc_', true),
+            'ts' => now()->timestamp,
+        ];
+        Cache::put('parkspot_nfc_bridge_latest', $payload, now()->addSeconds(30));
+
+        return response()->json([
+            'success' => true,
+            'uid' => $uid,
+            'seq' => $payload['seq'],
+            'message' => "UID {$uid} sent to Web Laptop.",
+        ]);
+    }
+
+    public function nfcBridgeLatest(Request $request): JsonResponse
+    {
+        $since = trim((string)$request->query('since', ''));
+        $latest = Cache::get('parkspot_nfc_bridge_latest');
+
+        if (!is_array($latest) || empty($latest['uid'])) {
+            return response()->json(['has_tap' => false, 'seq' => $since]);
+        }
+
+        $isFresh = (now()->timestamp - (int)($latest['ts'] ?? 0)) <= 20;
+        $isNew = $since === '' ? false : (($latest['seq'] ?? '') !== $since);
+
+        return response()->json([
+            'has_tap' => $isFresh && $isNew,
+            'uid' => $latest['uid'],
+            'seq' => $latest['seq'],
+            'ts' => $latest['ts'],
+        ]);
     }
 
     /**

@@ -4,7 +4,6 @@ import 'firebase_options.dart';
 import 'models/parkspot_models.dart';
 import 'screens/auth_screen.dart';
 import 'screens/main_shell.dart';
-import 'screens/staff_nfc_screen.dart';
 import 'services/session_service.dart';
 import 'theme/app_theme.dart';
 
@@ -80,20 +79,13 @@ class _RootGateState extends State<_RootGate> {
     }
 
     final user = _user;
-    if (user == null) {
+    if (user == null || user.role != 'member') {
       return AuthScreen(
         onAuthenticated: (loggedIn) => setState(() => _user = loggedIn),
       );
     }
 
-    // Role `petugas` otomatis diarahkan ke layar NFC Reader untuk membuka shift Web POS via kartu identitas.
-    if (user.isStaff) {
-      return StaffNfcScreen(
-        staffUser: user,
-        onSignOut: _handleSignOut,
-      );
-    }
-
+    // Aplikasi Mobile 100% PURE untuk Member. Mode NFC Bridge hanya dibuka lewat trik tersembunyi (ketuk logo 5x).
     return MainShell(
       user: user,
       onSignOut: _handleSignOut,

@@ -273,6 +273,12 @@ class ApiService {
     return (res['message'] ?? 'Vehicle saved.').toString();
   }
 
+  Future<Map<String, dynamic>> sendNfcBridgeTap(String uid) async {
+    return _post('/nfc/tap', {
+      'uid': uid.trim().toUpperCase(),
+    });
+  }
+
   Future<Map<String, dynamic>> nfcOpenShift(String kartuUidNfc) async {
     return _post('/shift/nfc-open', {
       'kartu_uid_nfc': kartuUidNfc.trim().toUpperCase(),

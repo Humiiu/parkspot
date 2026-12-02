@@ -136,7 +136,7 @@ class ParkSpotWebSmokeTest extends TestCase
             $this->get($guestBase . '?t=salah_token')->assertStatus(403);
             $this->get($guestBase . '?t=' . $token)->assertStatus(200)->assertSee('B 9191 TST');
             $this->get($guestBase . '/denah?t=' . $token)->assertStatus(200)->assertSee('B 9191 TST');
-            $this->get($guestBase . '/qris?t=' . $token)->assertStatus(200)->assertSee('Confirm Payment (Sandbox)');
+            $this->get($guestBase . '/qris?t=' . $token)->assertStatus(200)->assertSee('Confirm Payment (Sandbox Fallback)');
 
             $pdfKarcis = $this->get("/receipt/entry/LOC_BXC/{$idParkir}/pdf?t={$token}");
             $pdfKarcis->assertStatus(200);
