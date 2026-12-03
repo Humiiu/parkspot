@@ -44,20 +44,61 @@ class _BookingScreenState extends State<BookingScreen> {
   String? _recommendedZoneId;
   int _bufferMinutes = 30;
   int _bookingFee = 5000;
+  late final Stream<Map<String, ParkingSlot>> _slotStream;
 
   @override
   void initState() {
     super.initState();
     _bufferMinutes = widget.location.bufferBookingMenit;
     _bookingFee = widget.location.tarifBookingMobil;
-    _loadAll();
+    // Cache stream sekali di initState agar tidak putus-nyambung tiap setState/build
+    _slotStream = _fb.streamLocationSlots(widget.location.idLokasi);
+
+    // Hydrate instan dari memori bila data sudah pernah dimuat
+    final cachedVehicles = _api.peekUserVehicles(widget.user.idUser);
+    final cachedSlots = _api.peekLocationSlots(widget.location.idLokasi);
+    if (cachedVehicles != null && cachedSlots != null) {
+      _vehicles = cachedVehicles;
+      _selectedVehicle = cachedVehicles.isNotEmpty ? cachedVehicles.first : null;
+      _hydrateAvailabilityFields(cachedSlots, _selectedVehicle?.jenisKendaraan ?? 'mobil');
+      _loading = false;
+      _loadAll(silent: true);
+    } else {
+      _loadAll();
+    }
   }
 
-  Future<void> _loadAll() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  void _hydrateAvailabilityFields(Map<String, dynamic> data, String vehicleType) {
+    final zones = data['zones'] as List<ParkingZone>;
+    final slots = data['slots'] as List<ParkingSlot>;
+    final recSlot = data['recommended_slot'] as String?;
+    final recZone = data['recommended_zone'] as String?;
+    final tariff = data['tariff'] as Map<String, dynamic>;
+
+    _areas = data['areas'] as List<ParkingArea>;
+    _zones = zones;
+    _scheduleSlots = {for (final s in slots) s.idSlot: s};
+    _recommendedSlotId = recSlot;
+    _recommendedZoneId = recZone;
+    _bufferMinutes = (data['buffer_booking_menit'] as int?) ?? 30;
+    _bookingFee = (tariff['tarif_booking_awal'] as num?)?.toInt() ??
+        (vehicleType == 'motor' ? widget.location.tarifBookingMotor : widget.location.tarifBookingMobil);
+
+    if (_selectedZoneId == null || !zones.any((z) => z.idZona == _selectedZoneId)) {
+      _selectedZoneId = recZone ?? (zones.isNotEmpty ? zones.first.idZona : null);
+    }
+    if (_selectedSlotId == null && recSlot != null) {
+      _selectedSlotId = recSlot;
+    }
+  }
+
+  Future<void> _loadAll({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final initialType = _selectedVehicle?.jenisKendaraan ?? 'mobil';
       final results = await Future.wait([
@@ -86,35 +127,15 @@ class _BookingScreenState extends State<BookingScreen> {
         _applyAvailabilityData(slotData, initialType);
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && !silent) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 
   void _applyAvailabilityData(Map<String, dynamic> data, String vehicleType) {
-    final zones = data['zones'] as List<ParkingZone>;
-    final slots = data['slots'] as List<ParkingSlot>;
-    final recSlot = data['recommended_slot'] as String?;
-    final recZone = data['recommended_zone'] as String?;
-    final tariff = data['tariff'] as Map<String, dynamic>;
-
     setState(() {
-      _areas = data['areas'] as List<ParkingArea>;
-      _zones = zones;
-      _scheduleSlots = {for (final s in slots) s.idSlot: s};
-      _recommendedSlotId = recSlot;
-      _recommendedZoneId = recZone;
-      _bufferMinutes = (data['buffer_booking_menit'] as int?) ?? 30;
-      _bookingFee = (tariff['tarif_booking_awal'] as num?)?.toInt() ??
-          (vehicleType == 'motor' ? widget.location.tarifBookingMotor : widget.location.tarifBookingMobil);
-
-      if (_selectedZoneId == null || !zones.any((z) => z.idZona == _selectedZoneId)) {
-        _selectedZoneId = recZone ?? (zones.isNotEmpty ? zones.first.idZona : null);
-      }
-      if (_selectedSlotId == null && recSlot != null) {
-        _selectedSlotId = recSlot;
-      }
+      _hydrateAvailabilityFields(data, vehicleType);
     });
   }
 
@@ -451,7 +472,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
                             // Real-time Firebase StreamBuilder merged with schedule conflicts
                             StreamBuilder<Map<String, ParkingSlot>>(
-                              stream: _fb.streamLocationSlots(widget.location.idLokasi),
+                              stream: _slotStream,
                               builder: (context, snapshot) {
                                 final liveMap = snapshot.data ?? {};
                                 final merged = <ParkingSlot>[];

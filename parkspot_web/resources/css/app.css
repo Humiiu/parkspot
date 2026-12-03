@@ -39,47 +39,27 @@
     }
 }
 
-/* Cross-Document View Transitions & GPU-only micro-interactions (0 overhead, prefers-reduced-motion safe) */
+/* Mikro-interaksi instan tanpa jeda pindah halaman (prefers-reduced-motion safe) */
 @media (prefers-reduced-motion: no-preference) {
-    @view-transition {
-        navigation: auto;
-    }
-
-    ::view-transition-old(root) {
-        animation: 120ms cubic-bezier(0.4, 0, 1, 1) both parkspot-fade-out;
-    }
-
-    ::view-transition-new(root) {
-        animation: 160ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-fade-in;
-    }
-
-    .parkspot-topbar {
-        view-transition-name: parkspot-topbar;
-    }
-
-    .parkspot-page-enter {
-        animation: 190ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-enter-up;
-    }
-
     .parkspot-flash-enter {
-        animation: 210ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-enter-down;
+        animation: 120ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-enter-down;
     }
 
     .receipt-paper {
-        animation: 240ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-receipt-slide;
+        animation: 140ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-receipt-slide;
     }
 
     [id^="modal-"]:not(.hidden) > div {
-        animation: 180ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-modal-pop;
+        animation: 120ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-modal-pop;
     }
 
     #qris-success-view:not(.hidden) {
-        animation: 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both parkspot-modal-pop;
+        animation: 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both parkspot-modal-pop;
     }
 
     button:not(:disabled),
     a[class*="rounded"] {
-        transition: transform 90ms ease-out, background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+        transition: transform 70ms ease-out, background-color 110ms ease, border-color 110ms ease, color 110ms ease, opacity 110ms ease;
     }
 
     button:not(:disabled):active,
@@ -88,33 +68,18 @@
     }
 }
 
-@keyframes parkspot-fade-out {
-    from { opacity: 1; }
-    to { opacity: 0.78; }
-}
-
-@keyframes parkspot-fade-in {
-    from { opacity: 0.78; }
-    to { opacity: 1; }
-}
-
-@keyframes parkspot-enter-up {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
 @keyframes parkspot-enter-down {
-    from { opacity: 0; transform: translateY(-6px); }
+    from { opacity: 0; transform: translateY(-4px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes parkspot-receipt-slide {
-    from { opacity: 0; transform: translateY(-10px); }
+    from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes parkspot-modal-pop {
-    from { opacity: 0; transform: scale(0.96); }
+    from { opacity: 0; transform: scale(0.97); }
     to { opacity: 1; transform: scale(1); }
 }
 

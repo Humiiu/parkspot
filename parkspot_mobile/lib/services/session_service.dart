@@ -8,14 +8,18 @@ class SessionService {
 
   /// Default menggunakan 127.0.0.1:8000 (kompatibel langsung dengan USB `adb reverse tcp:8000 tcp:8000`).
   static const String defaultBaseUrl = 'http://127.0.0.1:8000';
+  static String? _cachedBaseUrl;
 
   Future<String> getBaseUrl() async {
+    if (_cachedBaseUrl != null) return _cachedBaseUrl!;
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_keyBaseUrl);
     if (saved == null || saved.trim().isEmpty) {
+      _cachedBaseUrl = defaultBaseUrl;
       return defaultBaseUrl;
     }
-    return saved.trim().replaceAll(RegExp(r'/+$'), '');
+    _cachedBaseUrl = saved.trim().replaceAll(RegExp(r'/+$'), '');
+    return _cachedBaseUrl!;
   }
 
   Future<void> setBaseUrl(String url) async {
@@ -24,7 +28,9 @@ class SessionService {
     if (clean.isNotEmpty && !clean.startsWith('http://') && !clean.startsWith('https://')) {
       clean = 'http://$clean';
     }
-    await prefs.setString(_keyBaseUrl, clean.isEmpty ? defaultBaseUrl : clean);
+    final resolved = clean.isEmpty ? defaultBaseUrl : clean;
+    _cachedBaseUrl = resolved;
+    await prefs.setString(_keyBaseUrl, resolved);
   }
 
   Future<MemberUser?> getUser() async {

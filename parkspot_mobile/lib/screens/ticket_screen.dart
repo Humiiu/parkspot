@@ -34,12 +34,40 @@ class _TicketScreenState extends State<TicketScreen> {
   ActiveTicket? _ticket;
   List<ActiveTicket> _recent = [];
   String? _lastStreamSignature;
+  Stream<Map<String, dynamic>?>? _ticketStream;
+  String? _ticketStreamKey;
+
+  void _ensureTicketStream(ActiveTicket? active) {
+    if (active == null) {
+      _ticketStream = null;
+      _ticketStreamKey = null;
+      return;
+    }
+    final key = '${active.idLokasi}/${active.idParkir}';
+    if (_ticketStreamKey != key || _ticketStream == null) {
+      _ticketStreamKey = key;
+      _ticketStream = _fb.streamTicket(active.idLokasi, active.idParkir);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     widget.refreshSignal?.addListener(_onSilentRefresh);
-    _loadTicket();
+    final cached = _api.peekActiveTicket(widget.user.idUser);
+    if (cached != null) {
+      final active = cached['active_ticket'] as ActiveTicket?;
+      _ticket = active;
+      _recent = (cached['recent_tickets'] as List<ActiveTicket>?) ?? [];
+      _lastStreamSignature = active != null
+          ? '${active.statusParkir}|${active.idSlot}|${active.statusBayar}|${active.nominalBayarQris}|${active.relocatedFrom}'
+          : null;
+      _ensureTicketStream(active);
+      _loading = false;
+      _loadTicket(silent: true);
+    } else {
+      _loadTicket();
+    }
   }
 
   @override
@@ -71,6 +99,7 @@ class _TicketScreenState extends State<TicketScreen> {
         } else {
           _lastStreamSignature = null;
         }
+        _ensureTicketStream(active);
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -191,7 +220,7 @@ class _TicketScreenState extends State<TicketScreen> {
           else
             // Real-time Firebase listener: otomatis reload argo & status saat Petugas klik Gate In / Relokasi / Gate Out!
             StreamBuilder<Map<String, dynamic>?>(
-              stream: _fb.streamTicket(_ticket!.idLokasi, _ticket!.idParkir),
+              stream: _ticketStream,
               builder: (context, snapshot) {
                 final live = snapshot.data;
                 if (live != null) {

@@ -52,8 +52,8 @@ class FirebaseService
         'log_aktivitas',
     ];
 
-    protected const MASTER_CACHE_TTL = 600;
-    protected const OPERATIONAL_CACHE_TTL = 60;
+    protected const MASTER_CACHE_TTL = 900;
+    protected const OPERATIONAL_CACHE_TTL = 180;
 
     public function __construct()
     {

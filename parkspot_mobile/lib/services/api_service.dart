@@ -16,7 +16,28 @@ class ApiException implements Exception {
 
 class ApiService {
   final SessionService _session = SessionService();
+  static final http.Client _client = http.Client();
   static const Duration _timeout = Duration(seconds: 10);
+
+  // In-memory SWR cache & in-flight deduplication (0ms screen render saat pindah halaman)
+  static List<MallLocation>? _locationsCache;
+  static final Map<String, Map<String, dynamic>> _ticketCache = {};
+  static final Map<String, List<VehicleItem>> _vehiclesCache = {};
+  static final Map<String, Map<String, dynamic>> _slotsCache = {};
+  static final Map<String, Future<Map<String, dynamic>>> _inFlightTicket = {};
+
+  static void clearCache() {
+    _locationsCache = null;
+    _ticketCache.clear();
+    _vehiclesCache.clear();
+    _slotsCache.clear();
+    _inFlightTicket.clear();
+  }
+
+  List<MallLocation>? peekLocations() => _locationsCache;
+  Map<String, dynamic>? peekActiveTicket(String idUser) => _ticketCache[idUser];
+  List<VehicleItem>? peekUserVehicles(String idUser) => _vehiclesCache[idUser];
+  Map<String, dynamic>? peekLocationSlots(String idLokasi) => _slotsCache[idLokasi];
 
   Future<Uri> _uri(String path, [Map<String, String>? query]) async {
     final base = await _session.getBaseUrl();
@@ -54,7 +75,7 @@ class ApiService {
   Future<Map<String, dynamic>> _get(String path, [Map<String, String>? query]) async {
     try {
       final uri = await _uri(path, query);
-      final res = await http.get(uri, headers: _headers).timeout(_timeout);
+      final res = await _client.get(uri, headers: _headers).timeout(_timeout);
       return _decode(res);
     } on ApiException {
       rethrow;
@@ -68,7 +89,7 @@ class ApiService {
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> payload) async {
     try {
       final uri = await _uri(path);
-      final res = await http
+      final res = await _client
           .post(uri, headers: _headers, body: jsonEncode(payload))
           .timeout(_timeout);
       return _decode(res);
@@ -129,10 +150,12 @@ class ApiService {
   Future<List<MallLocation>> getLocations() async {
     final res = await _get('/locations');
     final list = (res['data'] as List?) ?? [];
-    return list
+    final parsed = list
         .whereType<Map>()
         .map((m) => MallLocation.fromJson(Map<String, dynamic>.from(m)))
         .toList();
+    _locationsCache = parsed;
+    return parsed;
   }
 
   Future<Map<String, dynamic>> getLocationSlots({
@@ -164,7 +187,7 @@ class ApiService {
         .map((m) => ParkingSlot.fromJson(Map<String, dynamic>.from(m)))
         .toList();
 
-    return {
+    final parsed = {
       'areas': areas,
       'zones': zones,
       'slots': slots,
@@ -173,6 +196,8 @@ class ApiService {
       'buffer_booking_menit': (data['buffer_booking_menit'] as num?)?.toInt() ?? 30,
       'tariff': Map<String, dynamic>.from((data['tariff'] as Map?) ?? {}),
     };
+    _slotsCache[idLokasi] = parsed;
+    return parsed;
   }
 
   Future<ActiveTicket> createBooking({
@@ -193,6 +218,8 @@ class ApiService {
       if (idSlot != null && idSlot.isNotEmpty) 'id_slot': idSlot,
       'jenis_kendaraan': jenisKendaraan,
     });
+    _slotsCache.remove(idLokasi);
+    _ticketCache.remove(idUser);
     return ActiveTicket.fromJson(Map<String, dynamic>.from(res['data'] as Map));
   }
 
@@ -204,23 +231,39 @@ class ApiService {
     await _post('/bookings/$idLokasi/$idParkir/cancel', {
       'id_user': idUser,
     });
+    _slotsCache.remove(idLokasi);
+    _ticketCache.remove(idUser);
   }
 
   Future<Map<String, dynamic>> getActiveTicket(String idUser) async {
-    final res = await _get('/users/$idUser/active-ticket');
-    final data = Map<String, dynamic>.from((res['data'] as Map?) ?? {});
-    final rawActive = data['active_ticket'];
-    final rawRecent = (data['recent_tickets'] as List?) ?? [];
+    final existing = _inFlightTicket[idUser];
+    if (existing != null) return existing;
 
-    return {
-      'active_ticket': rawActive is Map
-          ? ActiveTicket.fromJson(Map<String, dynamic>.from(rawActive))
-          : null,
-      'recent_tickets': rawRecent
-          .whereType<Map>()
-          .map((m) => ActiveTicket.fromJson(Map<String, dynamic>.from(m)))
-          .toList(),
-    };
+    final future = () async {
+      final res = await _get('/users/$idUser/active-ticket');
+      final data = Map<String, dynamic>.from((res['data'] as Map?) ?? {});
+      final rawActive = data['active_ticket'];
+      final rawRecent = (data['recent_tickets'] as List?) ?? [];
+
+      final parsed = {
+        'active_ticket': rawActive is Map
+            ? ActiveTicket.fromJson(Map<String, dynamic>.from(rawActive))
+            : null,
+        'recent_tickets': rawRecent
+            .whereType<Map>()
+            .map((m) => ActiveTicket.fromJson(Map<String, dynamic>.from(m)))
+            .toList(),
+      };
+      _ticketCache[idUser] = parsed;
+      return parsed;
+    }();
+
+    _inFlightTicket[idUser] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightTicket.remove(idUser);
+    }
   }
 
   Future<QrisChargeData> createTicketQris(String idLokasi, String idParkir) async {
@@ -243,16 +286,21 @@ class ApiService {
       'amount': amount,
       'simulate': simulate,
     });
+    if (res['paid'] == true) {
+      _ticketCache.clear();
+    }
     return res['paid'] == true;
   }
 
   Future<List<VehicleItem>> getUserVehicles(String idUser) async {
     final res = await _get('/users/$idUser/vehicles');
     final list = (res['data'] as List?) ?? [];
-    return list
+    final parsed = list
         .whereType<Map>()
         .map((m) => VehicleItem.fromJson(Map<String, dynamic>.from(m)))
         .toList();
+    _vehiclesCache[idUser] = parsed;
+    return parsed;
   }
 
   Future<String> addOrJoinVehicle({
@@ -270,6 +318,7 @@ class ApiService {
       if (kodeKeluarga != null && kodeKeluarga.trim().isNotEmpty)
         'kode_keluarga': kodeKeluarga.trim().toUpperCase(),
     });
+    _vehiclesCache.remove(idUser);
     return (res['message'] ?? 'Vehicle saved.').toString();
   }
 

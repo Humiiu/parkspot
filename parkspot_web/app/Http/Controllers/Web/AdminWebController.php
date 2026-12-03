@@ -29,16 +29,29 @@ class AdminWebController extends Controller
     // ===================== D1. DASHBOARD MONITORING DENAH (2x6 — 3 WARNA) =====================
     public function showDenah(Request $request): View
     {
-        $locations = $this->firebase->get('master_lokasi') ?? [];
-        $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+        $requestedLoc = trim((string)$request->query('lokasi', ''));
+        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_BXC';
 
-        // Ambil seluruh data denah 1 mall secara PARALEL (1 round-trip!)
+        // 1 round-trip paralel (gabung master_lokasi + data denah lokasi target)
         $this->firebase->getMany([
-            "master_area_parkir/{$activeLocId}",
-            "master_zona_parkir/{$activeLocId}",
-            "master_slot_parkir/{$activeLocId}",
-            "trx_parkir/{$activeLocId}",
+            'master_lokasi',
+            "master_area_parkir/{$prefetchLoc}",
+            "master_zona_parkir/{$prefetchLoc}",
+            "master_slot_parkir/{$prefetchLoc}",
+            "trx_parkir/{$prefetchLoc}",
         ]);
+
+        $locations = $this->firebase->get('master_lokasi') ?? [];
+        $activeLocId = $requestedLoc !== '' ? $requestedLoc : (array_key_first($locations) ?: 'LOC_BXC');
+
+        if ($activeLocId !== $prefetchLoc) {
+            $this->firebase->getMany([
+                "master_area_parkir/{$activeLocId}",
+                "master_zona_parkir/{$activeLocId}",
+                "master_slot_parkir/{$activeLocId}",
+                "trx_parkir/{$activeLocId}",
+            ]);
+        }
         $this->parkingService->syncLocationState($activeLocId);
 
         $areas = $this->firebase->get("master_area_parkir/{$activeLocId}") ?? [];
@@ -126,10 +139,27 @@ class AdminWebController extends Controller
     // ===================== D2. MASTER DATA (3 SUB-TAB: LOKASI/TARIF/RESET, AREA/ZONA/SLOT, USER/NFC) =====================
     public function showMaster(Request $request): View
     {
-        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
-        $locations = $boot['master_lokasi'] ?? [];
-        $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+        $requestedLoc = trim((string)$request->query('lokasi', ''));
+        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_BXC';
         $tab = $request->query('tab', 'lokasi-tarif');
+
+        $bootPaths = ['master_lokasi', 'master_user'];
+        if ($tab === 'lokasi-tarif') {
+            $bootPaths[] = "master_tarif/{$prefetchLoc}";
+            $bootPaths[] = "master_zona_parkir/{$prefetchLoc}";
+            $bootPaths[] = "master_slot_parkir/{$prefetchLoc}";
+        } elseif ($tab === 'area-slot') {
+            $bootPaths[] = "master_area_parkir/{$prefetchLoc}";
+            $bootPaths[] = "master_zona_parkir/{$prefetchLoc}";
+            $bootPaths[] = "master_slot_parkir/{$prefetchLoc}";
+        } elseif ($tab === 'kendaraan') {
+            $bootPaths[] = 'master_kendaraan';
+            $bootPaths[] = 'master_user_kendaraan';
+        }
+
+        $boot = $this->firebase->getMany($bootPaths);
+        $locations = $boot['master_lokasi'] ?? [];
+        $activeLocId = $requestedLoc !== '' ? $requestedLoc : (array_key_first($locations) ?: 'LOC_BXC');
 
         $tariffs = [];
         $areas = [];
@@ -416,15 +446,25 @@ class AdminWebController extends Controller
     // ===================== D3. JADWAL SHIFT, TUTUP PAKSA & AUDIT SELISIH KAS =====================
     public function showShift(Request $request): View
     {
-        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $requestedLoc = trim((string)$request->query('lokasi', ''));
+        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_BXC';
+
+        $boot = $this->firebase->getMany([
+            'master_lokasi',
+            'master_user',
+            "master_jadwal_shift/{$prefetchLoc}",
+            "trx_shift_petugas/{$prefetchLoc}",
+        ]);
         $locations = $boot['master_lokasi'] ?? [];
-        $activeLocId = $request->query('lokasi') ?: (array_key_first($locations) ?: 'LOC_BXC');
+        $activeLocId = $requestedLoc !== '' ? $requestedLoc : (array_key_first($locations) ?: 'LOC_BXC');
         $tab = $request->query('tab', 'berjalan');
 
-        $this->firebase->getMany([
-            "master_jadwal_shift/{$activeLocId}",
-            "trx_shift_petugas/{$activeLocId}",
-        ]);
+        if ($activeLocId !== $prefetchLoc) {
+            $this->firebase->getMany([
+                "master_jadwal_shift/{$activeLocId}",
+                "trx_shift_petugas/{$activeLocId}",
+            ]);
+        }
         $users = $boot['master_user'] ?? [];
         $schedules = $this->firebase->get("master_jadwal_shift/{$activeLocId}") ?? [];
         $shifts = $this->firebase->get("trx_shift_petugas/{$activeLocId}") ?? [];
@@ -511,11 +551,17 @@ class AdminWebController extends Controller
     // ===================== D4. LOG AKTIVITAS (READ-ONLY MURNI TANPA CSV) =====================
     public function showLogs(Request $request): View
     {
-        $boot = $this->firebase->getMany(['master_lokasi', 'master_user']);
+        $filterLokasi = $request->query('lokasi', 'ALL');
+        $bootPaths = ['master_lokasi', 'master_user'];
+        if ($filterLokasi !== 'ALL') {
+            $bootPaths[] = "log_aktivitas/{$filterLokasi}";
+        } else {
+            $bootPaths[] = 'log_aktivitas/GLOBAL';
+        }
+        $boot = $this->firebase->getMany($bootPaths);
         $locations = $boot['master_lokasi'] ?? [];
         $users = $boot['master_user'] ?? [];
 
-        $filterLokasi = $request->query('lokasi', 'ALL');
         $filterKategori = $request->query('kategori', 'ALL');
         $filterTanggal = trim((string)$request->query('tanggal', ''));
         $onlyAnomaly = $request->boolean('anomali');

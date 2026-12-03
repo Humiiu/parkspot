@@ -37,11 +37,17 @@ class AppColors {
 }
 
 class AppTheme {
+  static String? _cachedSansFamily;
+  static String? _cachedMonoFamily;
+
+  static String? get _sansFamily => _cachedSansFamily ??= GoogleFonts.plusJakartaSans().fontFamily;
+  static String? get _monoFamily => _cachedMonoFamily ??= GoogleFonts.jetBrainsMono().fontFamily;
+
   static ThemeData get lightTheme {
     final base = ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.canvas,
-      fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
+      fontFamily: _sansFamily,
       colorScheme: const ColorScheme.light(
         primary: AppColors.brand,
         secondary: AppColors.brand2,
@@ -123,8 +129,8 @@ class AppTheme {
 
   static Route<T> fadeSlideRoute<T>(Widget page) {
     return PageRouteBuilder<T>(
-      transitionDuration: const Duration(milliseconds: 210),
-      reverseTransitionDuration: const Duration(milliseconds: 170),
+      transitionDuration: const Duration(milliseconds: 130),
+      reverseTransitionDuration: const Duration(milliseconds: 110),
       pageBuilder: (_, _, _) => page,
       transitionsBuilder: (_, animation, _, child) {
         final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
@@ -132,7 +138,7 @@ class AppTheme {
           opacity: curved,
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0, 0.035),
+              begin: const Offset(0, 0.025),
               end: Offset.zero,
             ).animate(curved),
             child: child,
@@ -148,7 +154,8 @@ class AppTheme {
     Color color = AppColors.ink,
     double? letterSpacing,
   }) {
-    return GoogleFonts.jetBrainsMono(
+    return TextStyle(
+      fontFamily: _monoFamily,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,

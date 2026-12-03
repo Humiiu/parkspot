@@ -40,7 +40,7 @@
     @endphp
 
     {{-- TOP BAR HORIZONTAL 64PX SERAGAM (PATOKAN A2a v2) --}}
-    <header class="parkspot-topbar h-16 w-full bg-white border-b border-[#E4E4E7] px-6 lg:px-10 flex items-center justify-between shrink-0">
+    <header id="parkspot-header" class="parkspot-topbar h-16 w-full bg-white border-b border-[#E4E4E7] px-6 lg:px-10 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-8 lg:gap-10 h-full">
             <a href="{{ $role === 'admin' ? route('admin.denah') : ($role === 'owner' ? route('owner.rekap') : route('pos.gate_in')) }}" class="flex items-center gap-3 shrink-0">
                 <img src="{{ asset('images/logos/parkspot_pin_mark.svg') }}" alt="ParkSpot" class="w-8 h-9 object-contain">
@@ -81,6 +81,7 @@
     </header>
 
     {{-- FLASH NOTIFICATION BAR --}}
+    <div id="parkspot-flash">
     @if(session('success') || session('error') || $errors->any())
         <div class="parkspot-flash-enter px-6 lg:px-10 pt-4">
             @if(session('success'))
@@ -106,14 +107,26 @@
             @endif
         </div>
     @endif
+    </div>
 
-    <main class="parkspot-page-enter flex-1 flex flex-col">
+    <main id="parkspot-main" class="flex-1 flex flex-col">
         @yield('content')
     </main>
 
     {{-- HIDDEN IFRAME UNTUK DIRECT PRINT THERMAL 58MM --}}
     <iframe id="parkspot-print-frame" class="hidden" title="Direct Print 58mm"></iframe>
     <script>
+        window.__parkspotTimers = window.__parkspotTimers || [];
+        window.__parkspotRegisterTimer = function (id) {
+            window.__parkspotTimers.push(id);
+            return id;
+        };
+        window.__parkspotClearTimers = function () {
+            while (window.__parkspotTimers.length) {
+                clearInterval(window.__parkspotTimers.pop());
+            }
+        };
+
         function directPrintReceipt(url) {
             const iframe = document.getElementById('parkspot-print-frame');
             iframe.onload = function () {
@@ -127,48 +140,184 @@
             iframe.src = url;
         }
 
-        // Top loading bar saat pindah halaman (tanpa hover-prefetch agar server lokal single-thread tidak antre)
+        // SPA-style PJAX navigation + pointerdown pre-fetch (tanpa full reload, tanpa hover-spam server)
         (function () {
             const bar = document.getElementById('parkspot-nav-progress');
-            let timer = null;
+            let barTimer = null;
+            let activeAbort = null;
+            let prefetched = null;
 
             function startBar() {
                 if (!bar) return;
-                clearTimeout(timer);
-                bar.style.width = '20%';
+                clearTimeout(barTimer);
+                bar.style.width = '25%';
                 bar.classList.add('is-active');
-                timer = setTimeout(() => { bar.style.width = '70%'; }, 90);
+                barTimer = setTimeout(() => { bar.style.width = '78%'; }, 70);
+            }
+
+            function finishBar() {
+                if (!bar) return;
+                clearTimeout(barTimer);
+                bar.style.width = '100%';
+                setTimeout(() => {
+                    bar.classList.remove('is-active');
+                    bar.style.width = '0%';
+                }, 90);
             }
 
             function resetBar() {
                 if (!bar) return;
-                clearTimeout(timer);
+                clearTimeout(barTimer);
                 bar.classList.remove('is-active');
                 bar.style.width = '0%';
             }
 
+            function getEligibleUrl(anchor) {
+                if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download') || anchor.dataset.noPjax !== undefined) {
+                    return null;
+                }
+                const href = anchor.getAttribute('href') || '';
+                if (!href || href.startsWith('#') || href.startsWith('javascript:')) return null;
+                try {
+                    const url = new URL(anchor.href, window.location.origin);
+                    if (url.origin !== window.location.origin) return null;
+                    if (url.pathname.startsWith('/receipt/') || url.pathname.endsWith('/pdf') || url.pathname.endsWith('/excel') || url.pathname === '/logout') {
+                        return null;
+                    }
+                    return url;
+                } catch {
+                    return null;
+                }
+            }
+
+            function executeScripts(container) {
+                if (!container) return;
+                const scripts = container.querySelectorAll('script');
+                scripts.forEach((oldScript) => {
+                    const fresh = document.createElement('script');
+                    for (const attr of oldScript.attributes) {
+                        fresh.setAttribute(attr.name, attr.value);
+                    }
+                    fresh.textContent = oldScript.textContent;
+                    oldScript.parentNode.replaceChild(fresh, oldScript);
+                });
+            }
+
+            async function navigatePjax(targetUrl, pushState = true) {
+                if (activeAbort) activeAbort.abort();
+                const controller = new AbortController();
+                activeAbort = controller;
+                startBar();
+
+                try {
+                    let res;
+                    if (prefetched && prefetched.url === targetUrl && (Date.now() - prefetched.ts) < 4000) {
+                        const p = prefetched;
+                        prefetched = null;
+                        res = await p.promise;
+                    } else {
+                        res = await fetch(targetUrl, {
+                            credentials: 'same-origin',
+                            headers: { 'X-Requested-With': 'ParkSpot-PJAX' },
+                            signal: controller.signal,
+                        });
+                    }
+
+                    if (!res.ok) {
+                        window.location.href = targetUrl;
+                        return;
+                    }
+
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextMain = doc.getElementById('parkspot-main');
+                    if (!nextMain) {
+                        window.location.href = res.url || targetUrl;
+                        return;
+                    }
+
+                    window.__parkspotClearTimers();
+
+                    const curHeader = document.getElementById('parkspot-header');
+                    const nextHeader = doc.getElementById('parkspot-header');
+                    if (curHeader && nextHeader) {
+                        curHeader.innerHTML = nextHeader.innerHTML;
+                    }
+
+                    const curFlash = document.getElementById('parkspot-flash');
+                    const nextFlash = doc.getElementById('parkspot-flash');
+                    if (curFlash && nextFlash) {
+                        curFlash.innerHTML = nextFlash.innerHTML;
+                    }
+
+                    const curMain = document.getElementById('parkspot-main');
+                    curMain.innerHTML = nextMain.innerHTML;
+
+                    const curScripts = document.getElementById('parkspot-page-scripts');
+                    const nextScripts = doc.getElementById('parkspot-page-scripts');
+                    if (curScripts && nextScripts) {
+                        curScripts.innerHTML = nextScripts.innerHTML;
+                    }
+
+                    if (doc.title) document.title = doc.title;
+                    if (pushState) {
+                        history.pushState({ pjax: true }, '', res.url || targetUrl);
+                    }
+
+                    executeScripts(curMain);
+                    executeScripts(curScripts);
+                    window.scrollTo(0, 0);
+                    finishBar();
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    window.location.href = targetUrl;
+                } finally {
+                    if (activeAbort === controller) activeAbort = null;
+                }
+            }
+
             window.addEventListener('pageshow', resetBar);
+
+            // Head-start ~80-120ms gratis saat mouse/jari mulai menekan link (tidak spam server saat cuma hover)
+            document.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                const a = e.target.closest('a[href]');
+                const url = getEligibleUrl(a);
+                if (!url || url.href === window.location.href) return;
+                if (prefetched && prefetched.url === url.href && (Date.now() - prefetched.ts) < 2500) return;
+
+                prefetched = {
+                    url: url.href,
+                    ts: Date.now(),
+                    promise: fetch(url.href, {
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'ParkSpot-PJAX' },
+                    }),
+                };
+            }, { passive: true });
 
             document.addEventListener('click', (e) => {
                 if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 const a = e.target.closest('a[href]');
-                if (!a) return;
-                if (a.target === '_blank' || a.hasAttribute('download')) return;
-                const href = a.getAttribute('href') || '';
-                if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-                try {
-                    const url = new URL(a.href, window.location.origin);
-                    if (url.origin !== window.location.origin) return;
-                    if (url.pathname.startsWith('/receipt/') || url.pathname.endsWith('/pdf') || url.pathname.endsWith('/excel')) return;
-                    if (url.href === window.location.href) return;
-                    startBar();
-                } catch {}
+                const url = getEligibleUrl(a);
+                if (!url) return;
+                if (url.href === window.location.href) {
+                    e.preventDefault();
+                    return;
+                }
+                e.preventDefault();
+                navigatePjax(url.href, true);
+            });
+
+            window.addEventListener('popstate', () => {
+                navigatePjax(window.location.href, false);
             });
 
             document.addEventListener('submit', (e) => {
                 if (e.defaultPrevented) return;
                 const form = e.target;
                 if (form && form.target !== '_blank') {
+                    window.__parkspotClearTimers();
                     startBar();
                     const btn = e.submitter || form.querySelector('button[type="submit"]');
                     if (btn && !btn.disabled && (form.method || '').toLowerCase() === 'post') {
@@ -178,6 +327,6 @@
             });
         })();
     </script>
-    @stack('scripts')
+    <div id="parkspot-page-scripts">@stack('scripts')</div>
 </body>
 </html>

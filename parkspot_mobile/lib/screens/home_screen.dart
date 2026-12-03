@@ -34,7 +34,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     widget.refreshSignal?.addListener(_onSilentRefresh);
-    _loadData();
+    final cachedLocs = _api.peekLocations();
+    final cachedTicket = _api.peekActiveTicket(widget.user.idUser);
+    if (cachedLocs != null && cachedLocs.isNotEmpty) {
+      _locations = cachedLocs;
+      _activeTicket = cachedTicket?['active_ticket'] as ActiveTicket?;
+      _loading = false;
+      _loadData(silent: true);
+    } else {
+      _loadData();
+    }
   }
 
   @override
@@ -89,10 +98,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (booked == true) {
-      await _loadData();
+      await _loadData(silent: _locations.isNotEmpty);
       widget.onOpenTicketTab();
     } else {
-      _loadData();
+      _loadData(silent: _locations.isNotEmpty);
     }
   }
 

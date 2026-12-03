@@ -37,7 +37,14 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   void initState() {
     super.initState();
     widget.refreshSignal?.addListener(_onSilentRefresh);
-    _loadVehicles();
+    final cached = _api.peekUserVehicles(widget.user.idUser);
+    if (cached != null) {
+      _vehicles = cached;
+      _loading = false;
+      _loadVehicles(silent: true);
+    } else {
+      _loadVehicles();
+    }
   }
 
   @override

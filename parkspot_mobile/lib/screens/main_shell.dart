@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/parkspot_models.dart';
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import 'home_screen.dart';
 import 'ticket_screen.dart';
@@ -21,6 +22,11 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
+  // Lazy-mount tab: hanya mount tab saat pertama dibuka (cegah 4 HTTP call serentak saat login)
+  final Set<int> _mountedTabs = {0};
+  final Map<int, DateTime> _lastTabRefresh = {};
+  static const Duration _refreshCooldown = Duration(seconds: 15);
+
   final List<ValueNotifier<int>> _tabRefreshSignals = [
     ValueNotifier<int>(0),
     ValueNotifier<int>(0),
@@ -35,11 +41,23 @@ class _MainShellState extends State<MainShell> {
     super.dispose();
   }
 
-  void _switchTab(int index) {
-    if (_tabIndex != index) {
-      setState(() => _tabIndex = index);
-      // Trigger silent background refresh tanpa menghancurkan state layar
-      _tabRefreshSignals[index].value += 1;
+  void _switchTab(int index, {bool forceRefresh = false}) {
+    final alreadyMounted = _mountedTabs.contains(index);
+    if (_tabIndex != index || !alreadyMounted) {
+      setState(() {
+        _mountedTabs.add(index);
+        _tabIndex = index;
+      });
+    }
+    if (alreadyMounted) {
+      final now = DateTime.now();
+      final last = _lastTabRefresh[index];
+      if (forceRefresh || last == null || now.difference(last) >= _refreshCooldown) {
+        _lastTabRefresh[index] = now;
+        _tabRefreshSignals[index].value += 1;
+      }
+    } else {
+      _lastTabRefresh[index] = DateTime.now();
     }
   }
 
@@ -60,49 +78,41 @@ class _MainShellState extends State<MainShell> {
       ),
     );
     if (yes == true) {
+      ApiService.clearCache();
       widget.onSignOut();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
+    final tabs = <Widget>[
       HomeScreen(
         key: const ValueKey('home_tab'),
         user: widget.user,
         refreshSignal: _tabRefreshSignals[0],
-        onOpenTicketTab: () => _switchTab(1),
+        onOpenTicketTab: () => _switchTab(1, forceRefresh: true),
         onOpenVehiclesTab: () => _switchTab(2),
       ),
-      TicketScreen(
-        key: const ValueKey('ticket_tab'),
-        user: widget.user,
-        refreshSignal: _tabRefreshSignals[1],
-        onBookNow: () => _switchTab(0),
-      ),
-      VehiclesScreen(
-        key: const ValueKey('vehicles_tab'),
-        user: widget.user,
-        refreshSignal: _tabRefreshSignals[2],
-      ),
+      _mountedTabs.contains(1)
+          ? TicketScreen(
+              key: const ValueKey('ticket_tab'),
+              user: widget.user,
+              refreshSignal: _tabRefreshSignals[1],
+              onBookNow: () => _switchTab(0),
+            )
+          : const SizedBox.shrink(),
+      _mountedTabs.contains(2)
+          ? VehiclesScreen(
+              key: const ValueKey('vehicles_tab'),
+              user: widget.user,
+              refreshSignal: _tabRefreshSignals[2],
+            )
+          : const SizedBox.shrink(),
     ];
 
-    final body = Stack(
-      children: List.generate(tabs.length, (i) {
-        final active = i == _tabIndex;
-        return IgnorePointer(
-          ignoring: !active,
-          child: AnimatedOpacity(
-            opacity: active ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            child: TickerMode(
-              enabled: active,
-              child: tabs[i],
-            ),
-          ),
-        );
-      }),
+    final body = IndexedStack(
+      index: _tabIndex,
+      children: tabs,
     );
 
     return Scaffold(

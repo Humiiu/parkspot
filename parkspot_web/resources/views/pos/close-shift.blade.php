@@ -138,7 +138,7 @@
         }
         initSeq();
 
-        setInterval(async () => {
+        const pollId = setInterval(async () => {
             if (polling || document.hidden || lastSeq === null) return;
             polling = true;
             try {
@@ -166,7 +166,8 @@
             } finally {
                 polling = false;
             }
-        }, 1500);
+        }, 2000);
+        if (window.__parkspotRegisterTimer) window.__parkspotRegisterTimer(pollId);
     })();
 </script>
 @endpush
