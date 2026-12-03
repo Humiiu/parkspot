@@ -32,19 +32,14 @@ class _MainShellState extends State<MainShell> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: const Text('Sign out?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-        content: Text(
-          'Sign out from ${widget.user.namaLengkap} (@${widget.user.username})?',
-          style: const TextStyle(fontSize: 14, color: AppColors.ink2),
-        ),
+        title: const Text('Sign Out?'),
+        content: Text('Sign out of ${widget.user.namaLengkap} (@${widget.user.username})?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(minimumSize: const Size(96, 40)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
+            child: const Text('Sign Out'),
           ),
         ],
       ),
@@ -83,20 +78,11 @@ class _MainShellState extends State<MainShell> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        toolbarHeight: 58,
-        titleSpacing: 20,
-        title: const ParkSpotLogo(markHeight: 25, fontSize: 18),
+        title: const ParkSpotLogo(markHeight: 26, fontSize: 18),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.only(right: 12),
             child: PopupMenuButton<String>(
-              color: AppColors.surface,
-              surfaceTintColor: Colors.transparent,
-              elevation: 3,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: const BorderSide(color: AppColors.line),
-              ),
               onSelected: (value) {
                 if (value == 'vehicles') _switchTab(2);
                 if (value == 'signout') _confirmSignOut();
@@ -109,7 +95,7 @@ class _MainShellState extends State<MainShell> {
                     children: [
                       Text(
                         widget.user.namaLengkap,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
                       ),
                       Text(
                         '@${widget.user.username}',
@@ -118,22 +104,16 @@ class _MainShellState extends State<MainShell> {
                     ],
                   ),
                 ),
-                const PopupMenuDivider(height: 8),
-                const PopupMenuItem(value: 'vehicles', child: Text('Profile & Vehicles', style: TextStyle(fontSize: 13))),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'vehicles', child: Text('Profile & Vehicles')),
                 const PopupMenuItem(
                   value: 'signout',
-                  child: Text('Sign Out', style: TextStyle(fontSize: 13, color: AppColors.red, fontWeight: FontWeight.w600)),
+                  child: Text('Sign Out', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w600)),
                 ),
               ],
-              child: Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.fill,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.line),
-                ),
+              child: CircleAvatar(
+                radius: 17,
+                backgroundColor: AppColors.brandSoft,
                 child: Text(
                   Formatters.initials(widget.user.namaLengkap),
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.brand),
@@ -153,50 +133,28 @@ class _MainShellState extends State<MainShell> {
           color: AppColors.surface,
           border: Border(top: BorderSide(color: AppColors.line)),
         ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 60,
-            child: Row(
-              children: [
-                _navItem(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
-                _navItem(1, Icons.confirmation_number_outlined, Icons.confirmation_number_rounded, 'Ticket'),
-                _navItem(2, Icons.directions_car_outlined, Icons.directions_car_rounded, 'Vehicles'),
-              ],
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: _switchTab,
+          backgroundColor: AppColors.surface,
+          indicatorColor: AppColors.brandSoft,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          height: 66,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined, color: AppColors.ink2),
+              selectedIcon: Icon(Icons.home_rounded, color: AppColors.brand),
+              label: 'Home',
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _navItem(int index, IconData icon, IconData activeIcon, String label) {
-    final active = _tabIndex == index;
-    return Expanded(
-      child: InkWell(
-        onTap: () => _switchTab(index),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              height: 2,
-              width: 28,
-              margin: const EdgeInsets.only(bottom: 7),
-              color: active ? AppColors.brand : Colors.transparent,
+            NavigationDestination(
+              icon: Icon(Icons.confirmation_number_outlined, color: AppColors.ink2),
+              selectedIcon: Icon(Icons.confirmation_number_rounded, color: AppColors.brand),
+              label: 'Ticket',
             ),
-            Icon(
-              active ? activeIcon : icon,
-              size: 21,
-              color: active ? AppColors.brand : AppColors.inkMuted,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active ? AppColors.brand : AppColors.inkMuted,
-              ),
+            NavigationDestination(
+              icon: Icon(Icons.directions_car_outlined, color: AppColors.ink2),
+              selectedIcon: Icon(Icons.directions_car_rounded, color: AppColors.brand),
+              label: 'Vehicles',
             ),
           ],
         ),

@@ -90,43 +90,51 @@ class _HomeScreenState extends State<HomeScreen> {
       color: AppColors.brand,
       onRefresh: _loadData,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [
           Text(
-            'Hi, ${widget.user.namaLengkap.split(' ').first}',
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-              color: AppColors.ink,
-            ),
+            'Welcome, ${widget.user.namaLengkap}',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Select a mall to view live slots or book ahead.',
-            style: TextStyle(fontSize: 14, color: AppColors.ink2),
+            'Choose a parking location to view real-time availability or book a slot.',
+            style: TextStyle(fontSize: 13, color: AppColors.ink2),
           ),
+          const SizedBox(height: 16),
 
           if (_error != null) ...[
-            const SizedBox(height: 16),
-            InlineAlert(
-              message: _error!,
-              trailing: TextButton(onPressed: _loadData, child: const Text('Retry')),
+            Container(
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: AppColors.redBg,
+                borderRadius: BorderRadius.circular(10),
+                border: const Border(left: BorderSide(color: AppColors.red, width: 4)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(_error!, style: const TextStyle(fontSize: 13, color: AppColors.redText)),
+                  ),
+                  TextButton(onPressed: _loadData, child: const Text('Retry')),
+                ],
+              ),
             ),
           ],
 
+          // Active ticket shortcut banner (C2 v2)
           if (_activeTicket != null) ...[
-            const SizedBox(height: 20),
             _buildActiveTicketBanner(_activeTicket!),
+            const SizedBox(height: 20),
           ],
 
-          const SizedBox(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Parking locations',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink2),
+                'Parking Locations',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink),
               ),
               Text(
                 '${_locations.length} branches',
@@ -134,20 +142,27 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          const Divider(height: 1, color: AppColors.line),
+          const SizedBox(height: 10),
 
           if (_locations.isEmpty && _error == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: Text(
-                'No active parking locations right now.',
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.line),
+              ),
+              child: const Text(
+                'No active parking locations available right now.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: AppColors.ink2),
+                style: TextStyle(fontSize: 13, color: AppColors.ink2),
               ),
             )
           else
-            ..._locations.map(_buildMallRow),
+            ..._locations.map((mall) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _buildMallCard(mall),
+                )),
         ],
       ),
     );
@@ -159,78 +174,86 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: widget.onOpenTicketTab,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.brand,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: isParked ? AppColors.redBorder : AppColors.orangeBorder,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        isParked ? 'Parked now' : 'Active booking',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white70),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    ticket.namaLokasi,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${ticket.platFormatted}   ${ticket.remainingDue > 0 ? Formatters.rupiah(ticket.remainingDue) : 'Paid'}',
-                    style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 children: [
-                  const Text('Slot', style: TextStyle(fontSize: 10, color: Colors.white70)),
-                  Text(ticket.kodeSlot, style: AppTheme.mono(fontSize: 17, color: Colors.white)),
+                  const Text(
+                    'SLOT',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white70),
+                  ),
+                  Text(
+                    ticket.kodeSlot,
+                    style: AppTheme.mono(fontSize: 16, color: Colors.white),
+                  ),
                 ],
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: isParked ? AppColors.red : AppColors.orange,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      isParked ? 'Parked Now' : 'Active Booking',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    ticket.namaLokasi,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${ticket.platFormatted} · ${ticket.remainingDue > 0 ? 'Due ${Formatters.rupiah(ticket.remainingDue)}' : 'Paid'}',
+                    style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.white),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMallRow(MallLocation mall) {
+  Widget _buildMallCard(MallLocation mall) {
     final hasSlots = mall.slotKosong > 0;
-    return Column(
-      children: [
-        InkWell(
-          onTap: () => _openBooking(mall),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Row(
+    return InkWell(
+      onTap: () => _openBooking(mall),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
@@ -240,61 +263,81 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         mall.namaLokasi,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.ink,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         mall.alamat,
-                        style: const TextStyle(fontSize: 13, color: AppColors.ink2, height: 1.35),
+                        style: const TextStyle(fontSize: 12, color: AppColors.ink2),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Text('Car ', style: const TextStyle(fontSize: 12, color: AppColors.inkMuted)),
-                          Text(
-                            '${Formatters.rupiah(mall.tarifMobil)}/hr',
-                            style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.ink),
-                          ),
-                          const SizedBox(width: 14),
-                          Text('Motor ', style: const TextStyle(fontSize: 12, color: AppColors.inkMuted)),
-                          Text(
-                            '${Formatters.rupiah(mall.tarifMotor)}/hr',
-                            style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.ink),
-                          ),
-                        ],
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${mall.slotKosong}',
-                      style: AppTheme.mono(
-                        fontSize: 22,
-                        color: hasSlots ? AppColors.greenText : AppColors.redText,
-                      ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: hasSlots ? AppColors.greenBg : AppColors.redBg,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: hasSlots ? AppColors.greenBorder : AppColors.redBorder,
                     ),
-                    Text(
-                      'of ${mall.totalSlot} free',
-                      style: const TextStyle(fontSize: 11, color: AppColors.inkMuted),
+                  ),
+                  child: Text(
+                    '${mall.slotKosong}/${mall.totalSlot} free',
+                    style: AppTheme.mono(
+                      fontSize: 11,
+                      color: hasSlots ? AppColors.greenText : AppColors.redText,
                     ),
-                    const SizedBox(height: 10),
-                    const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.inkMuted),
-                  ],
+                  ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: AppColors.line),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _rateChip('Car', '${Formatters.rupiah(mall.tarifMobil)}/hr'),
+                ),
+                Container(width: 1, height: 24, color: AppColors.line),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: _rateChip('Motorcycle', '${Formatters.rupiah(mall.tarifMotor)}/hr'),
+                  ),
+                ),
+                const Text(
+                  'Book',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.brand,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.brand),
+              ],
+            ),
+          ],
         ),
-        const Divider(height: 1, color: AppColors.line),
+      ),
+    );
+  }
+
+  Widget _rateChip(String label, String price) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.inkMuted)),
+        const SizedBox(height: 2),
+        Text(price, style: AppTheme.mono(fontSize: 12, color: AppColors.ink)),
       ],
     );
   }

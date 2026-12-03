@@ -8,12 +8,12 @@ class AppColors {
   static const Color brand2 = Color(0xFF2E5A88); // Steel Blue
   static const Color brandSoft = Color(0xFFEEF2F6);
 
-  static const Color canvas = Color(0xFFFFFFFF); // Pure clean white surface (v2)
+  static const Color canvas = Color(0xFFF7F7F5); // Warm operational canvas
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFFAFAF9);
   static const Color fill = Color(0xFFF4F4F5);
   static const Color line = Color(0xFFE4E4E7);
   static const Color lineStrong = Color(0xFFD4D4D8);
+  static const Color inputBorder = Color(0xFF8A8A93);
 
   static const Color ink = Color(0xFF18181B);
   static const Color ink2 = Color(0xFF52525B);
@@ -54,7 +54,6 @@ class AppTheme {
     );
 
     return base.copyWith(
-      dividerColor: AppColors.line,
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.surface,
         foregroundColor: AppColors.ink,
@@ -62,21 +61,31 @@ class AppTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: GoogleFonts.plusJakartaSans(
-          fontSize: 17,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
           color: AppColors.ink,
-          letterSpacing: -0.2,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.brand,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.lineStrong,
-          disabledForegroundColor: AppColors.inkMuted,
           elevation: 0,
-          shadowColor: Colors.transparent,
           minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.brand,
+          side: const BorderSide(color: AppColors.lineStrong),
+          minimumSize: const Size.fromHeight(46),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
           ),
@@ -86,24 +95,9 @@ class AppTheme {
           ),
         ),
       ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.brand,
-          side: const BorderSide(color: AppColors.lineStrong),
-          minimumSize: const Size.fromHeight(44),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-          textStyle: GoogleFonts.plusJakartaSans(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
-        isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -121,7 +115,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: AppColors.red),
         ),
-        hintStyle: const TextStyle(color: AppColors.inkMuted, fontSize: 14),
+        labelStyle: const TextStyle(color: AppColors.ink2, fontSize: 13),
+        hintStyle: const TextStyle(color: AppColors.inkMuted, fontSize: 13),
       ),
     );
   }
@@ -159,7 +154,7 @@ class Formatters {
     final dt = DateTime.tryParse(isoString);
     if (dt == null) return isoString;
     final local = dt.toLocal();
-    return '${DateFormat('dd MMM · HH:mm').format(local)} WIB';
+    return '${DateFormat('dd MMM yyyy · HH:mm').format(local)} WIB';
   }
 
   static String initials(String fullName) {
@@ -170,121 +165,14 @@ class Formatters {
   }
 }
 
-/// Clean static-label input field matching ParkSpot v2 web & design system (no Material floating label jank).
-class LabeledField extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final String? hint;
-  final bool obscureText;
-  final TextInputType? keyboardType;
-  final TextCapitalization textCapitalization;
-  final TextStyle? style;
-  final Widget? suffixIcon;
-  final int? maxLength;
-  final ValueChanged<String>? onSubmitted;
-
-  const LabeledField({
-    super.key,
-    required this.label,
-    required this.controller,
-    this.hint,
-    this.obscureText = false,
-    this.keyboardType,
-    this.textCapitalization = TextCapitalization.none,
-    this.style,
-    this.suffixIcon,
-    this.maxLength,
-    this.onSubmitted,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.ink,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          textCapitalization: textCapitalization,
-          style: style ?? const TextStyle(fontSize: 14, color: AppColors.ink),
-          maxLength: maxLength,
-          onSubmitted: onSubmitted,
-          decoration: InputDecoration(
-            hintText: hint,
-            suffixIcon: suffixIcon,
-            counterText: '',
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class InlineAlert extends StatelessWidget {
-  final String message;
-  final bool isError;
-  final Widget? trailing;
-
-  const InlineAlert({
-    super.key,
-    required this.message,
-    this.isError = true,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: isError ? AppColors.redBg : AppColors.orangeBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border(
-          left: BorderSide(
-            color: isError ? AppColors.red : AppColors.orange,
-            width: 3.5,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: isError ? AppColors.redText : AppColors.orangeText,
-                height: 1.35,
-              ),
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
-    );
-  }
-}
-
 class ParkSpotLogo extends StatelessWidget {
   final double markHeight;
   final double fontSize;
 
   const ParkSpotLogo({
     super.key,
-    this.markHeight = 26,
-    this.fontSize = 18,
+    this.markHeight = 28,
+    this.fontSize = 19,
   });
 
   @override
@@ -308,7 +196,7 @@ class ParkSpotLogo extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: fontSize,
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
+              letterSpacing: -0.3,
             ),
             children: const [
               TextSpan(text: 'Park', style: TextStyle(color: AppColors.brand)),

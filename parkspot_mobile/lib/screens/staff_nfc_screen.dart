@@ -338,7 +338,7 @@ class _NfcBridgeScreenState extends State<NfcBridgeScreen> with WidgetsBindingOb
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: AppColors.surfaceSubtle,
+                color: AppColors.fill,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: AppColors.line),
               ),
