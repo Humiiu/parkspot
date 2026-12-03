@@ -71,11 +71,12 @@ class MobileApiController extends Controller
             }
         }
 
-        // Prefetch seluruh slot & tarif semua lokasi dalam 1 round-trip paralel
+        // Prefetch seluruh slot, tarif & transaksi aktif semua lokasi dalam 1 round-trip paralel
         $batchPaths = [];
         foreach ($activeIds as $locId) {
             $batchPaths[] = "master_slot_parkir/{$locId}";
             $batchPaths[] = "master_tarif/{$locId}";
+            $batchPaths[] = "trx_parkir/{$locId}";
         }
         if (!empty($batchPaths)) {
             $this->firebase->getMany($batchPaths);

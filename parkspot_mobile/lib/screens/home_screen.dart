@@ -8,12 +8,14 @@ class HomeScreen extends StatefulWidget {
   final MemberUser user;
   final VoidCallback onOpenTicketTab;
   final VoidCallback onOpenVehiclesTab;
+  final Listenable? refreshSignal;
 
   const HomeScreen({
     super.key,
     required this.user,
     required this.onOpenTicketTab,
     required this.onOpenVehiclesTab,
+    this.refreshSignal,
   });
 
   @override
@@ -31,14 +33,27 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshSignal?.addListener(_onSilentRefresh);
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onSilentRefresh);
+    super.dispose();
+  }
+
+  void _onSilentRefresh() {
+    _loadData(silent: _locations.isNotEmpty);
+  }
+
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final results = await Future.wait([
         _api.getLocations(),
@@ -48,21 +63,22 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _locations = results[0] as List<MallLocation>;
         _activeTicket = (results[1] as Map<String, dynamic>)['active_ticket'] as ActiveTicket?;
+        _error = null;
       });
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && !silent) setState(() => _error = e.message);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted && !silent) setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 
   Future<void> _openBooking(MallLocation mall) async {
     final booked = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => BookingScreen(
+      AppTheme.fadeSlideRoute<bool>(
+        BookingScreen(
           user: widget.user,
           location: mall,
           onNeedAddVehicle: () {

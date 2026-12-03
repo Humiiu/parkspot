@@ -82,7 +82,7 @@
 
     {{-- FLASH NOTIFICATION BAR --}}
     @if(session('success') || session('error') || $errors->any())
-        <div class="px-6 lg:px-10 pt-4">
+        <div class="parkspot-flash-enter px-6 lg:px-10 pt-4">
             @if(session('success'))
                 <div class="rounded-lg border border-[#4ADE80] bg-[#F0FDF4] px-4 py-3 text-sm font-medium text-[#15803D] flex items-center justify-between">
                     <span>{{ session('success') }}</span>
@@ -107,7 +107,7 @@
         </div>
     @endif
 
-    <main class="flex-1 flex flex-col">
+    <main class="parkspot-page-enter flex-1 flex flex-col">
         @yield('content')
     </main>
 

@@ -6,8 +6,13 @@ import '../theme/app_theme.dart';
 
 class VehiclesScreen extends StatefulWidget {
   final MemberUser user;
+  final Listenable? refreshSignal;
 
-  const VehiclesScreen({super.key, required this.user});
+  const VehiclesScreen({
+    super.key,
+    required this.user,
+    this.refreshSignal,
+  });
 
   @override
   State<VehiclesScreen> createState() => _VehiclesScreenState();
@@ -31,29 +36,42 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshSignal?.addListener(_onSilentRefresh);
     _loadVehicles();
   }
 
   @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_onSilentRefresh);
     _plateCtrl.dispose();
     _colorCtrl.dispose();
     _familyCodeCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadVehicles() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  void _onSilentRefresh() {
+    _loadVehicles(silent: _vehicles.isNotEmpty);
+  }
+
+  Future<void> _loadVehicles({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final list = await _api.getUserVehicles(widget.user.idUser);
-      if (mounted) setState(() => _vehicles = list);
+      if (mounted) {
+        setState(() {
+          _vehicles = list;
+          _error = null;
+        });
+      }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && !silent) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 

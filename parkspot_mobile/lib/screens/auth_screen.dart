@@ -38,8 +38,8 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_logoTapCount >= 5) {
       _logoTapCount = 0;
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => NfcBridgeScreen(onOpenServerSettings: _openServerSettings),
+        AppTheme.fadeSlideRoute<void>(
+          NfcBridgeScreen(onOpenServerSettings: _openServerSettings),
         ),
       );
     }
@@ -324,36 +324,56 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         const SizedBox(height: 20),
                       ],
-                      if (_isRegister) ...[
-                        TextField(
-                          controller: _nameCtrl,
-                          textCapitalization: TextCapitalization.words,
-                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
-                          decoration: _underlineInput(hint: 'Full Name'),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 170),
+                          switchInCurve: Curves.easeOut,
+                          switchOutCurve: Curves.easeIn,
+                          child: _isRegister
+                              ? Column(
+                                  key: const ValueKey('register_fields'),
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    TextField(
+                                      controller: _nameCtrl,
+                                      textCapitalization: TextCapitalization.words,
+                                      style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                                      decoration: _underlineInput(hint: 'Full Name'),
+                                    ),
+                                    const SizedBox(height: 18),
+                                    TextField(
+                                      controller: _usernameCtrl,
+                                      style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                                      decoration: _underlineInput(hint: 'Username'),
+                                    ),
+                                    const SizedBox(height: 18),
+                                    TextField(
+                                      controller: _emailCtrl,
+                                      keyboardType: TextInputType.emailAddress,
+                                      style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                                      decoration: _underlineInput(hint: 'Email'),
+                                    ),
+                                    const SizedBox(height: 18),
+                                  ],
+                                )
+                              : Column(
+                                  key: const ValueKey('login_fields'),
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    TextField(
+                                      controller: _identifierCtrl,
+                                      keyboardType: TextInputType.emailAddress,
+                                      style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                                      decoration: _underlineInput(hint: 'Email or Username'),
+                                    ),
+                                    const SizedBox(height: 18),
+                                  ],
+                                ),
                         ),
-                        const SizedBox(height: 18),
-                        TextField(
-                          controller: _usernameCtrl,
-                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
-                          decoration: _underlineInput(hint: 'Username'),
-                        ),
-                        const SizedBox(height: 18),
-                        TextField(
-                          controller: _emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
-                          decoration: _underlineInput(hint: 'Email'),
-                        ),
-                        const SizedBox(height: 18),
-                      ] else ...[
-                        TextField(
-                          controller: _identifierCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
-                          decoration: _underlineInput(hint: 'Email or Username'),
-                        ),
-                        const SizedBox(height: 18),
-                      ],
+                      ),
                       TextField(
                         controller: _passwordCtrl,
                         obscureText: _obscurePass,

@@ -10,11 +10,13 @@ import '../theme/app_theme.dart';
 class TicketScreen extends StatefulWidget {
   final MemberUser user;
   final VoidCallback onBookNow;
+  final Listenable? refreshSignal;
 
   const TicketScreen({
     super.key,
     required this.user,
     required this.onBookNow,
+    this.refreshSignal,
   });
 
   @override
@@ -36,7 +38,18 @@ class _TicketScreenState extends State<TicketScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshSignal?.addListener(_onSilentRefresh);
     _loadTicket();
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onSilentRefresh);
+    super.dispose();
+  }
+
+  void _onSilentRefresh() {
+    _loadTicket(silent: !_loading);
   }
 
   Future<void> _loadTicket({bool silent = false}) async {

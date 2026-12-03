@@ -21,10 +21,25 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
+  final List<ValueNotifier<int>> _tabRefreshSignals = [
+    ValueNotifier<int>(0),
+    ValueNotifier<int>(0),
+    ValueNotifier<int>(0),
+  ];
+
+  @override
+  void dispose() {
+    for (final n in _tabRefreshSignals) {
+      n.dispose();
+    }
+    super.dispose();
+  }
 
   void _switchTab(int index) {
     if (_tabIndex != index) {
       setState(() => _tabIndex = index);
+      // Trigger silent background refresh tanpa menghancurkan state layar
+      _tabRefreshSignals[index].value += 1;
     }
   }
 
@@ -51,29 +66,44 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    Widget body;
-    switch (_tabIndex) {
-      case 1:
-        body = TicketScreen(
-          key: const ValueKey('ticket_tab'),
-          user: widget.user,
-          onBookNow: () => _switchTab(0),
+    final tabs = [
+      HomeScreen(
+        key: const ValueKey('home_tab'),
+        user: widget.user,
+        refreshSignal: _tabRefreshSignals[0],
+        onOpenTicketTab: () => _switchTab(1),
+        onOpenVehiclesTab: () => _switchTab(2),
+      ),
+      TicketScreen(
+        key: const ValueKey('ticket_tab'),
+        user: widget.user,
+        refreshSignal: _tabRefreshSignals[1],
+        onBookNow: () => _switchTab(0),
+      ),
+      VehiclesScreen(
+        key: const ValueKey('vehicles_tab'),
+        user: widget.user,
+        refreshSignal: _tabRefreshSignals[2],
+      ),
+    ];
+
+    final body = Stack(
+      children: List.generate(tabs.length, (i) {
+        final active = i == _tabIndex;
+        return IgnorePointer(
+          ignoring: !active,
+          child: AnimatedOpacity(
+            opacity: active ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            child: TickerMode(
+              enabled: active,
+              child: tabs[i],
+            ),
+          ),
         );
-        break;
-      case 2:
-        body = VehiclesScreen(
-          key: const ValueKey('vehicles_tab'),
-          user: widget.user,
-        );
-        break;
-      default:
-        body = HomeScreen(
-          key: const ValueKey('home_tab'),
-          user: widget.user,
-          onOpenTicketTab: () => _switchTab(1),
-          onOpenVehiclesTab: () => _switchTab(2),
-        );
-    }
+      }),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.canvas,

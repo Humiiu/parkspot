@@ -59,20 +59,63 @@ class _BookingScreenState extends State<BookingScreen> {
       _error = null;
     });
     try {
-      final vehicles = await _api.getUserVehicles(widget.user.idUser);
+      final initialType = _selectedVehicle?.jenisKendaraan ?? 'mobil';
+      final results = await Future.wait([
+        _api.getUserVehicles(widget.user.idUser),
+        _api.getLocationSlots(
+          idLokasi: widget.location.idLokasi,
+          waktuMulaiIso: _arrivalTime.toIso8601String(),
+          durasiJam: _durationHours,
+          jenis: initialType,
+        ),
+      ]);
       if (!mounted) return;
+
+      final vehicles = results[0] as List<VehicleItem>;
+      final slotData = results[1] as Map<String, dynamic>;
+      final picked = _selectedVehicle ?? (vehicles.isNotEmpty ? vehicles.first : null);
+
       setState(() {
         _vehicles = vehicles;
-        if (_selectedVehicle == null && vehicles.isNotEmpty) {
-          _selectedVehicle = vehicles.first;
-        }
+        _selectedVehicle = picked;
       });
-      await _loadAvailability();
+
+      if (picked != null && picked.jenisKendaraan != initialType) {
+        await _loadAvailability();
+      } else {
+        _applyAvailabilityData(slotData, initialType);
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _applyAvailabilityData(Map<String, dynamic> data, String vehicleType) {
+    final zones = data['zones'] as List<ParkingZone>;
+    final slots = data['slots'] as List<ParkingSlot>;
+    final recSlot = data['recommended_slot'] as String?;
+    final recZone = data['recommended_zone'] as String?;
+    final tariff = data['tariff'] as Map<String, dynamic>;
+
+    setState(() {
+      _areas = data['areas'] as List<ParkingArea>;
+      _zones = zones;
+      _scheduleSlots = {for (final s in slots) s.idSlot: s};
+      _recommendedSlotId = recSlot;
+      _recommendedZoneId = recZone;
+      _bufferMinutes = (data['buffer_booking_menit'] as int?) ?? 30;
+      _bookingFee = (tariff['tarif_booking_awal'] as num?)?.toInt() ??
+          (vehicleType == 'motor' ? widget.location.tarifBookingMotor : widget.location.tarifBookingMobil);
+
+      if (_selectedZoneId == null || !zones.any((z) => z.idZona == _selectedZoneId)) {
+        _selectedZoneId = recZone ?? (zones.isNotEmpty ? zones.first.idZona : null);
+      }
+      if (_selectedSlotId == null && recSlot != null) {
+        _selectedSlotId = recSlot;
+      }
+    });
   }
 
   Future<void> _loadAvailability() async {
@@ -85,30 +128,7 @@ class _BookingScreenState extends State<BookingScreen> {
         jenis: vehicleType,
       );
       if (!mounted) return;
-
-      final zones = data['zones'] as List<ParkingZone>;
-      final slots = data['slots'] as List<ParkingSlot>;
-      final recSlot = data['recommended_slot'] as String?;
-      final recZone = data['recommended_zone'] as String?;
-      final tariff = data['tariff'] as Map<String, dynamic>;
-
-      setState(() {
-        _areas = data['areas'] as List<ParkingArea>;
-        _zones = zones;
-        _scheduleSlots = {for (final s in slots) s.idSlot: s};
-        _recommendedSlotId = recSlot;
-        _recommendedZoneId = recZone;
-        _bufferMinutes = (data['buffer_booking_menit'] as int?) ?? 30;
-        _bookingFee = (tariff['tarif_booking_awal'] as num?)?.toInt() ??
-            (vehicleType == 'motor' ? widget.location.tarifBookingMotor : widget.location.tarifBookingMobil);
-
-        if (_selectedZoneId == null || !zones.any((z) => z.idZona == _selectedZoneId)) {
-          _selectedZoneId = recZone ?? (zones.isNotEmpty ? zones.first.idZona : null);
-        }
-        if (_selectedSlotId == null && recSlot != null) {
-          _selectedSlotId = recSlot;
-        }
-      });
+      _applyAvailabilityData(data, vehicleType);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -587,29 +607,36 @@ class _BookingScreenState extends State<BookingScreen> {
         return InkWell(
           onTap: slot.isAvailable ? () => setState(() => _selectedSlotId = slot.idSlot) : null,
           borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: border, width: isSelected ? 2 : 1.2),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  slot.kodeSlot,
-                  style: AppTheme.mono(
-                    fontSize: 14,
-                    color: isSelected ? Colors.white : AppColors.ink,
+          child: AnimatedScale(
+            scale: isSelected ? 1.03 : 1.0,
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: border, width: isSelected ? 2 : 1.2),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    slot.kodeSlot,
+                    style: AppTheme.mono(
+                      fontSize: 14,
+                      color: isSelected ? Colors.white : AppColors.ink,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: text),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: text),
+                  ),
+                ],
+              ),
             ),
           ),
         );
