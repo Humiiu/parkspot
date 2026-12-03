@@ -216,6 +216,36 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  InputDecoration _underlineInput({
+    required String hint,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      filled: false,
+      hintText: hint,
+      hintStyle: const TextStyle(
+        color: AppColors.inkMuted,
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+      ),
+      contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
+      border: const UnderlineInputBorder(
+        borderSide: BorderSide(color: AppColors.lineStrong, width: 1.2),
+      ),
+      enabledBorder: const UnderlineInputBorder(
+        borderSide: BorderSide(color: AppColors.lineStrong, width: 1.2),
+      ),
+      focusedBorder: const UnderlineInputBorder(
+        borderSide: BorderSide(color: AppColors.brand, width: 2),
+      ),
+      errorBorder: const UnderlineInputBorder(
+        borderSide: BorderSide(color: AppColors.red, width: 1.5),
+      ),
+      suffixIcon: suffixIcon,
+      suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -234,9 +264,9 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
             Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
+                  constraints: const BoxConstraints(maxWidth: 400),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -244,142 +274,133 @@ class _AuthScreenState extends State<AuthScreen> {
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _handleSecretLogoTap,
-                          child: const ParkSpotLogo(markHeight: 38, fontSize: 26),
+                          child: const ParkSpotLogo(markHeight: 36, fontSize: 25),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Book slots ahead, track live parking, and pay via QRIS.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: AppColors.ink2),
-                      ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 32),
+                      // Minimalist underline tabs (matching ParkSpot Web)
                       Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.line),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: AppColors.line, width: 1),
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        child: Row(
                           children: [
-                            // Mode switcher (Sign In / Create Account)
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: AppColors.fill,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  _tabButton('Sign In', !_isRegister, () {
-                                    setState(() {
-                                      _isRegister = false;
-                                      _error = null;
-                                    });
-                                  }),
-                                  _tabButton('Create Account', _isRegister, () {
-                                    setState(() {
-                                      _isRegister = true;
-                                      _error = null;
-                                    });
-                                  }),
-                                ],
-                              ),
+                            _tabButton('Sign In', !_isRegister, () {
+                              setState(() {
+                                _isRegister = false;
+                                _error = null;
+                              });
+                            }),
+                            _tabButton('Create Account', _isRegister, () {
+                              setState(() {
+                                _isRegister = true;
+                                _error = null;
+                              });
+                            }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 36),
+                      if (_error != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.redBg,
+                            borderRadius: BorderRadius.circular(8),
+                            border: const Border(
+                              left: BorderSide(color: AppColors.red, width: 4),
                             ),
-                            const SizedBox(height: 20),
-                            if (_error != null) ...[
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppColors.redBg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: const Border(
-                                    left: BorderSide(color: AppColors.red, width: 4),
-                                  ),
-                                ),
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(
-                                    color: AppColors.redText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                            if (_isRegister) ...[
-                              TextField(
-                                controller: _nameCtrl,
-                                textCapitalization: TextCapitalization.words,
-                                decoration: const InputDecoration(
-                                  labelText: 'Full Name',
-                                  hintText: 'Enter your full name',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _emailCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  hintText: 'name@email.com',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _usernameCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Username',
-                                  hintText: 'Minimum 4 characters',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ] else ...[
-                              TextField(
-                                controller: _identifierCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: const InputDecoration(
-                                  labelText: 'Email or Username',
-                                  hintText: 'Enter email or username',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            TextField(
-                              controller: _passwordCtrl,
-                              obscureText: _obscurePass,
-                              onSubmitted: (_) => _loading ? null : _submit(),
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                hintText: _isRegister ? 'Minimum 6 characters' : 'Enter password',
-                                suffixIcon: IconButton(
-                                  onPressed: () => setState(() => _obscurePass = !_obscurePass),
-                                  icon: Icon(
-                                    _obscurePass ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                    size: 20,
-                                    color: AppColors.ink2,
-                                  ),
-                                ),
-                              ),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: AppColors.redText,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
                             ),
-                            const SizedBox(height: 20),
-                            ElevatedButton(
-                              onPressed: _loading ? null : _submit,
-                              child: _loading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(_isRegister ? 'Create Member Account' : 'Sign In'),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (_isRegister) ...[
+                        TextField(
+                          controller: _nameCtrl,
+                          textCapitalization: TextCapitalization.words,
+                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                          decoration: _underlineInput(hint: 'Full Name'),
+                        ),
+                        const SizedBox(height: 18),
+                        TextField(
+                          controller: _usernameCtrl,
+                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                          decoration: _underlineInput(hint: 'Username'),
+                        ),
+                        const SizedBox(height: 18),
+                        TextField(
+                          controller: _emailCtrl,
+                          keyboardType: TextInputType.emailAddress,
+                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                          decoration: _underlineInput(hint: 'Email'),
+                        ),
+                        const SizedBox(height: 18),
+                      ] else ...[
+                        TextField(
+                          controller: _identifierCtrl,
+                          keyboardType: TextInputType.emailAddress,
+                          style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                          decoration: _underlineInput(hint: 'Email or Username'),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+                      TextField(
+                        controller: _passwordCtrl,
+                        obscureText: _obscurePass,
+                        style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                        onSubmitted: (_) => _loading ? null : _submit(),
+                        decoration: _underlineInput(
+                          hint: 'Password',
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(() => _obscurePass = !_obscurePass),
+                            icon: Icon(
+                              _obscurePass ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              size: 20,
+                              color: AppColors.ink2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 36),
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.brand.withValues(alpha: 0.22),
+                              blurRadius: 14,
+                              offset: const Offset(0, 6),
                             ),
                           ],
+                        ),
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: _loading ? null : _submit,
+                          child: _loading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(_isRegister ? 'Create Member Account' : 'Sign In'),
                         ),
                       ),
                     ],
@@ -396,19 +417,25 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _tabButton(String label, bool active, VoidCallback onTap) {
     return Expanded(
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: active ? AppColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            border: active ? Border.all(color: AppColors.line) : null,
+            border: Border(
+              bottom: BorderSide(
+                color: active ? AppColors.brand : Colors.transparent,
+                width: 2.5,
+              ),
+            ),
           ),
           child: Text(
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: active ? FontWeight.w700 : FontWeight.w500,
               color: active ? AppColors.brand : AppColors.ink2,
             ),
