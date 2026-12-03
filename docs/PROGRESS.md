@@ -86,7 +86,7 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 - [x] Tambah paragraf penjelas untuk 14 Diagram Sequence.
 - [x] Nama pembimbing ditulis lengkap: Santosa Wijayanto, S.T., M.Kom. (Kata Pengantar & Lembar Persetujuan).
 - [x] Deskripsi wireframe 3.39 & 3.40 disinkronkan dengan diagram (opsi A, lihat REVISI.md).
-- [ ] Saran (BAB IV B) masih dikosongkan sementara (keputusan pengguna).
+- [x] Saran (BAB IV B) telah diisi berdasarkan poin revisi (denah 2×6, multi-mall, kode keluarga, dukungan perangkat thermal 58mm & NFC) pada 4 Desember 2026.
 - [x] Absensi disamakan ke Opsi B (NFC + password darurat) di 10 tempat + Tabel 3.3 & Lampiran JSON (hapus pin_kasir, tambah metode_absen_tutup & alasan_absen_darurat sesuai erd_parkspot.dbml).
 
 ### Tahap 2 Perbaikan Proposal (19 November 2026)
@@ -104,7 +104,7 @@ Dokumen ini memantau status pengerjaan setiap butir revisi hasil sidang Quality 
 - [x] Teks penjelasan Activity/Sequence disamakan: validasi duplikasi user, logout tidak menutup shift, aturan tarif per lokasi, log hanya baca, penolakan guest_token, QRIS gagal/coba lagi, selisih jam QRIS di gerbang keluar.
 - [x] Tabel 3.3 & Lampiran JSON: tambah waktu_bayar_qris & nominal_bayar_qris. Pseudocode transaksi: tagih selisih jam QRIS. Tabel 3.5: tambah UJI-21 s.d. UJI-23.
 - [x] Semua gambar satu halaman dengan penjelasannya (terkecil: Activity 13 = 76%, Sequence CRUD Tarif = 75%).
-- [ ] Saran (BAB IV B) masih dikosongkan (keputusan pengguna).
+- [x] **Tahap 4 Penambahan Proposal (4 Desember 2026):** Tambah sub-bab **`K. Rancangan Mockup Antarmuka Sistem`** setelah Wireframe berisi 9 gambar mockup resolusi tinggi `v2` dari OpenPencil (`Gambar 3.43` s.d. `3.51` mencakup seluruh 5 peran: Petugas, Admin, Owner, Member, dan Tamu), geser `Rencana Pengujian` (`L.`) & `Jadwal Pelaksanaan` (`M.`), isi **`B. Saran` (BAB IV)**, perbarui otomatis `DAFTAR ISI` & `DAFTAR GAMBAR` via Word COM (0 error bookmark), serta ekspor ulang `docs/PROPOSAL PARKSPOT UKK.pdf` (96 halaman).
 
 ---
 
@@ -200,4 +200,4 @@ Sesuai aturan di [`AGENTS.md`](file:///c:/xampp/htdocs/parkspot/AGENTS.md), ekse
    - **Keputusan Desain (3 Desember 2026):** Urutan **Mobile Flutter dulu → Web Laravel**, fokus membongkar pola kotak/card seragam berborder abu (*SaaS-card kit*) ke gaya **Arsitektural / Signage Bandara & Parkir Modern** dalam palet *Deep Parking Navy* (`#1B365D`) + canvas *Warm Concrete* (`#F3F2EE`) vs *Paper* (`#FFFFFF`), tanpa mengubah logika bisnis/API/NFC maupun aturan 3 warna Proposal UKK.
    - [ ] **5A — Mobile Flutter (`parkspot_mobile`):** Fondasi `app_theme.dart` & `main_shell.dart` (`#F3F2EE` canvas, monogram Navy solid), `C0` Auth (header blok Navy menyambung ke form putih, trik tap logo 5× NFC Bridge utuh), `C2` Home (strip boarding pass aktif + *Wayfinding Capacity Board* dengan bar okupansi), `C3` Booking (panel kontrol terpadu, *segmented duration track*, denah dek parkir 2×6 realistis + *DRIVE LANE*), `C4` Ticket (1 objek fisik *Digital Parking Pass* menyatu dengan pita atas Navy & *perforated tear-line* QR stub), `C1` Vehicles (badge pelat bergaya pelat asli + strip *Family Code* menyatu).
    - [ ] **5B — Web Laravel (`parkspot_web`):** Sinkronkan gaya arsitektural yang sama ke Admin, Petugas POS, Owner, dan Guest Mobile (hapus pola putih-di-atas-putih, kartu KPI seragam, dan tumpukan string bertitik tengah `·`).
-   - [ ] **Penutup Pra-Sidang:** Finalisasi PPT Presentasi UKK (`docs/ParkSpot - Presentasi UKK 2026-2027.pptx`) & pengisian Saran (BAB IV B) di Proposal jika diperlukan.
+   - [ ] **Penutup Pra-Sidang:** Finalisasi PPT Presentasi UKK (`docs/ParkSpot - Presentasi UKK 2026-2027.pptx` — diserahkan ke Codex dengan 3 fokus revisi: Denah 2×6, Kode Keluarga, Multi-Mall); Proposal (`K. Rancangan Mockup` + `BAB IV B. Saran` + PDF) sudah **100% tuntas & siap kumpul**.
