@@ -2,14 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Services\FirebaseService;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 class MobileApiTest extends TestCase
 {
     public function test_mobile_api_end_to_end_member_booking_qris_and_staff_nfc(): void
     {
+        $user1Id = null;
+        $user2Id = null;
+        $bookingId = null;
+        $recommendedSlot = null;
+        $suffix = strtolower(substr(md5((string)microtime(true)), 0, 5));
+        $email1 = "andi.test.{$suffix}@parkspot.id";
+        $email2 = "siti.test.{$suffix}@parkspot.id";
+        $uname1 = "anditest{$suffix}";
+        $uname2 = "sititest{$suffix}";
+        $testPlate = 'B 7788 MOB';
+        $testPlateClean = 'B7788MOB';
+
         try {
             // 1. Health endpoint
             $this->getJson('/api/v2/health')
@@ -19,29 +31,29 @@ class MobileApiTest extends TestCase
             // 2. Register Member 1 & Member 2 + Login
             $reg1 = $this->postJson('/api/v2/auth/register', [
                 'nama_lengkap' => 'Andi Pratama',
-                'email' => 'andi.test@parkspot.id',
-                'username' => 'anditest',
+                'email' => $email1,
+                'username' => $uname1,
                 'password' => 'secret123',
             ])->assertStatus(201)->assertJsonPath('success', true);
             $user1Id = $reg1->json('user.id_user');
 
             $reg2 = $this->postJson('/api/v2/auth/register', [
                 'nama_lengkap' => 'Siti Rahayu',
-                'email' => 'siti.test@parkspot.id',
-                'username' => 'sititest',
+                'email' => $email2,
+                'username' => $uname2,
                 'password' => 'secret123',
             ])->assertStatus(201)->assertJsonPath('success', true);
             $user2Id = $reg2->json('user.id_user');
 
             $this->postJson('/api/v2/auth/login', [
-                'identifier' => 'anditest',
+                'identifier' => $uname1,
                 'password' => 'secret123',
             ])->assertStatus(200)->assertJsonPath('user.role', 'member');
 
             // 3. Add Vehicle (Owner) & Join via Family Code (UJI-13)
             $veh1 = $this->postJson('/api/v2/vehicles', [
                 'id_user' => $user1Id,
-                'plat_nomor' => 'B 7788 MOB',
+                'plat_nomor' => $testPlate,
                 'jenis_kendaraan' => 'mobil',
                 'warna' => 'Silver',
             ])->assertStatus(201)->assertJsonPath('success', true);
@@ -50,7 +62,7 @@ class MobileApiTest extends TestCase
 
             $this->postJson('/api/v2/vehicles', [
                 'id_user' => $user2Id,
-                'plat_nomor' => 'B 7788 MOB',
+                'plat_nomor' => $testPlate,
                 'jenis_kendaraan' => 'mobil',
                 'kode_keluarga' => $familyCode,
             ])->assertStatus(200)->assertJsonPath('success', true);
@@ -75,7 +87,7 @@ class MobileApiTest extends TestCase
             $bookResp = $this->postJson('/api/v2/bookings', [
                 'id_lokasi' => 'LOC_BXC',
                 'id_user' => $user1Id,
-                'plat_nomor' => 'B 7788 MOB',
+                'plat_nomor' => $testPlate,
                 'waktu_mulai' => $startTime,
                 'durasi_jam' => 2,
                 'id_slot' => $recommendedSlot,
@@ -125,7 +137,33 @@ class MobileApiTest extends TestCase
                 'kartu_uid_nfc' => 'UNREGISTERED-CARD',
             ])->assertStatus(404)->assertJsonPath('success', false);
         } finally {
-            Artisan::call('parkspot:seed-firebase');
+            // Non-destructive cleanup: hapus HANYA data uji milik test ini, jangan reset database!
+            $fb = app(FirebaseService::class);
+            $cleanup = [
+                'idx_email/' . FirebaseService::emailIndexKey($email1) => null,
+                'idx_email/' . FirebaseService::emailIndexKey($email2) => null,
+                "master_kendaraan/{$testPlateClean}" => null,
+                "idx_active_plate/{$testPlateClean}" => null,
+            ];
+            if ($user1Id) {
+                $cleanup["master_user/{$user1Id}"] = null;
+                $cleanup['master_user_kendaraan/' . FirebaseService::userVehicleKey($user1Id, $testPlateClean)] = null;
+            }
+            if ($user2Id) {
+                $cleanup["master_user/{$user2Id}"] = null;
+                $cleanup['master_user_kendaraan/' . FirebaseService::userVehicleKey($user2Id, $testPlateClean)] = null;
+            }
+            if ($bookingId) {
+                $cleanup["trx_parkir/LOC_BXC/{$bookingId}"] = null;
+            }
+            if ($recommendedSlot) {
+                $slotNow = $fb->get("master_slot_parkir/LOC_BXC/{$recommendedSlot}");
+                if (is_array($slotNow) && ($slotNow['plat_nomor_terisi'] ?? '') === $testPlateClean) {
+                    $cleanup["master_slot_parkir/LOC_BXC/{$recommendedSlot}/status_lampu"] = 'hijau';
+                    $cleanup["master_slot_parkir/LOC_BXC/{$recommendedSlot}/plat_nomor_terisi"] = '';
+                }
+            }
+            $fb->patchRoot($cleanup);
         }
     }
 }

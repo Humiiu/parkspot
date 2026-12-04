@@ -96,7 +96,7 @@ class SeedFirebaseData extends Command
                 'email' => 'petugas@parkspot.id',
                 'username' => 'petugas',
                 'password_hash' => Hash::make('petugas123'),
-                'kartu_uid_nfc' => 'NFC-PTG-001',
+                'kartu_uid_nfc' => '44419DAB',
                 'role' => 'petugas',
                 'assigned_id_lokasi' => 'LOC_BXC',
                 'status_aktif' => true,

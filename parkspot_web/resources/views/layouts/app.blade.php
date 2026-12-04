@@ -251,7 +251,10 @@
                     }
 
                     const curMain = document.getElementById('parkspot-main');
+                    curMain.classList.remove('parkspot-swap-in');
                     curMain.innerHTML = nextMain.innerHTML;
+                    void curMain.offsetWidth;
+                    curMain.classList.add('parkspot-swap-in');
 
                     const curScripts = document.getElementById('parkspot-page-scripts');
                     const nextScripts = doc.getElementById('parkspot-page-scripts');

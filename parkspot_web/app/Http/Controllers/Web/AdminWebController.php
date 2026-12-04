@@ -30,7 +30,7 @@ class AdminWebController extends Controller
     public function showDenah(Request $request): View
     {
         $requestedLoc = trim((string)$request->query('lokasi', ''));
-        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_BXC';
+        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_AEON';
 
         // 1 round-trip paralel (gabung master_lokasi + data denah lokasi target)
         $this->firebase->getMany([
@@ -140,7 +140,7 @@ class AdminWebController extends Controller
     public function showMaster(Request $request): View
     {
         $requestedLoc = trim((string)$request->query('lokasi', ''));
-        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_BXC';
+        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_AEON';
         $tab = $request->query('tab', 'lokasi-tarif');
 
         $bootPaths = ['master_lokasi', 'master_user'];
@@ -447,7 +447,7 @@ class AdminWebController extends Controller
     public function showShift(Request $request): View
     {
         $requestedLoc = trim((string)$request->query('lokasi', ''));
-        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_BXC';
+        $prefetchLoc = $requestedLoc !== '' ? $requestedLoc : 'LOC_AEON';
 
         $boot = $this->firebase->getMany([
             'master_lokasi',

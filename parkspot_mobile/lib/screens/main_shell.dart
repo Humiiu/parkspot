@@ -110,9 +110,16 @@ class _MainShellState extends State<MainShell> {
           : const SizedBox.shrink(),
     ];
 
-    final body = IndexedStack(
-      index: _tabIndex,
-      children: tabs,
+    final body = TweenAnimationBuilder<double>(
+      key: ValueKey<int>(_tabIndex),
+      tween: Tween<double>(begin: 0.72, end: 1.0),
+      duration: const Duration(milliseconds: 95),
+      curve: Curves.easeOut,
+      builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+      child: IndexedStack(
+        index: _tabIndex,
+        children: tabs,
+      ),
     );
 
     return Scaffold(

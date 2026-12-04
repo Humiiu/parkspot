@@ -39,8 +39,12 @@
     }
 }
 
-/* Mikro-interaksi instan tanpa jeda pindah halaman (prefers-reduced-motion safe) */
+/* Mikro-interaksi & transisi pindah halaman super ringan GPU-only (prefers-reduced-motion safe) */
 @media (prefers-reduced-motion: no-preference) {
+    .parkspot-swap-in {
+        animation: 100ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-swap-fade;
+    }
+
     .parkspot-flash-enter {
         animation: 120ms cubic-bezier(0.22, 1, 0.36, 1) both parkspot-enter-down;
     }
@@ -66,6 +70,11 @@
     a[class*="rounded"]:active {
         transform: scale(0.985);
     }
+}
+
+@keyframes parkspot-swap-fade {
+    from { opacity: 0.45; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes parkspot-enter-down {
