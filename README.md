@@ -57,11 +57,8 @@ Pastikan perangkat lunak berikut sudah terpasang di komputer:
 
 Berbeda dengan MySQL yang menggunakan berkas `.sql`, **Firebase Realtime Database (NoSQL)** menyimpan seluruh data dalam struktur pohon JSON yang terdiri dari **12 entitas standar** (`master_lokasi`, `master_user`, `master_area_parkir`, `master_zona_parkir`, `master_slot_parkir`, `master_tarif`, `master_kendaraan`, `master_user_kendaraan`, `master_jadwal_shift`, `trx_shift_petugas`, `trx_parkir`, `log_aktivitas`, ditambah indeks `idx_email` & `idx_active_plate`).
 
-### Opsi A — Langsung Menggunakan Database Proyek Aktif (Paling Cepat)
-Jika Anda memakai konfigurasi `FIREBASE_DATABASE_URL` yang sudah ada di file `.env` pada folder `1_Web_Laravel`, database sudah siap pakai dan Anda bisa langsung melompat ke **Bagian 5**.
-
-### Opsi B — Impor ke Proyek Firebase Baru
-1. Buka [Firebase Console](https://console.firebase.google.com/) dan buat proyek baru.
+### Langkah Impor ke Proyek Firebase Anda (Pengganti Impor `.sql`)
+1. Buka [Firebase Console](https://console.firebase.google.com/) dan buat proyek baru (atau gunakan proyek Firebase yang sudah disiapkan).
 2. Buka menu **Build → Realtime Database → Create Database** (pilih lokasi *Singapore / asia-southeast1*).
 3. **Impor Data (pengganti impor `.sql`):**
    - Di tab **Data**, klik ikon **titik tiga (`⋮`)** di pojok kanan atas area data → pilih **Import JSON**.
@@ -69,7 +66,7 @@ Jika Anda memakai konfigurasi `FIREBASE_DATABASE_URL` yang sudah ada di file `.e
    - *(Cara alternatif lewat terminal Laravel setelah Tahap 5: jalankan `php artisan parkspot:seed-firebase`.)*
 4. **Terapkan Rules & Indeks:**
    - Buka tab **Rules**, ganti seluruh isinya dengan isi file `4_Database_Firebase/database.rules.json`, lalu klik **Publish**.
-5. Salin URL Realtime Database baru Anda (contoh: `https://nama-proyek-default-rtdb.asia-southeast1.firebasedatabase.app/`) ke variabel `FIREBASE_DATABASE_URL` di file `.env` Laravel.
+5. Salin URL Realtime Database proyek Anda (contoh: `https://nama-proyek-default-rtdb.asia-southeast1.firebasedatabase.app/`) untuk diisikan ke `FIREBASE_DATABASE_URL` pada tahap konfigurasi `.env` di bawah.
 
 ---
 
@@ -85,24 +82,23 @@ npm install
 npm run build
 ```
 
-### Langkah 2 — Cek File `.env`
-File `.env` **tetap dibutuhkan oleh Laravel** meskipun database memakai Firebase, karena menyimpan kunci enkripsi sesi (`APP_KEY`), alamat URL Firebase (`FIREBASE_DATABASE_URL`), dan kunci simulasi pembayaran **Midtrans Sandbox**.
-- Jika file `.env` belum ada, salin dari template:
-  ```bash
-  copy .env.example .env
-  php artisan key:generate
-  ```
-- Pastikan konfigurasi berikut terisi di `.env`:
-  ```env
-  SESSION_DRIVER=file
-  CACHE_STORE=file
-  FIREBASE_DATABASE_URL=https://parkspot-f925f-default-rtdb.asia-southeast1.firebasedatabase.app/
-  MIDTRANS_SERVER_KEY=<server-key-sandbox-anda>
-  MIDTRANS_CLIENT_KEY=<client-key-sandbox-anda>
-  MIDTRANS_MERCHANT_ID=<merchant-id-sandbox-anda>
-  MIDTRANS_IS_PRODUCTION=false
-  ```
-  *(Di paket folder `1_Web_Laravel`, file `.env` dengan kredensial Midtrans Sandbox sudah disertakan agar penguji bisa langsung menjalankan aplikasi.)*
+### Langkah 2 — Buat & Konfigurasi File `.env`
+File `.env` sengaja **tidak disertakan** di paket source code agar tidak membawa kredensial pribadi developer. Buat file `.env` dari template `.env.example`:
+```bash
+copy .env.example .env
+php artisan key:generate
+```
+Lalu buka `.env` dan isi dengan URL Firebase Realtime Database serta kunci **Midtrans Sandbox** milik Anda:
+```env
+SESSION_DRIVER=file
+CACHE_STORE=file
+FIREBASE_DATABASE_URL=https://your-project-id-default-rtdb.asia-southeast1.firebasedatabase.app/
+MIDTRANS_SERVER_KEY=your-midtrans-sandbox-server-key
+MIDTRANS_CLIENT_KEY=your-midtrans-sandbox-client-key
+MIDTRANS_MERCHANT_ID=your-midtrans-merchant-id
+MIDTRANS_IS_PRODUCTION=false
+```
+*(Jika belum mengisi kunci Midtrans Sandbox, fitur simulasi QRIS tetap dapat diuji lewat tombol fallback Sandbox bawaan aplikasi.)*
 
 ### Langkah 3 — Jalankan Server Lokal Laravel
 - **Jika hanya dibuka di PC/laptop** (atau HP disambungkan lewat kabel USB / Wireless ADB dengan `adb reverse`):
