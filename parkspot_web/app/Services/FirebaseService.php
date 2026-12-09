@@ -53,7 +53,7 @@ class FirebaseService
     ];
 
     protected const MASTER_CACHE_TTL = 900;
-    protected const OPERATIONAL_CACHE_TTL = 180;
+    protected const OPERATIONAL_CACHE_TTL = 10;
 
     public function __construct()
     {
