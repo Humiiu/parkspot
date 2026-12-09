@@ -230,6 +230,20 @@ class MasterDataService
     {
         $users = $this->firebase->get('master_user') ?? [];
         $editingId = trim((string)($data['id_user'] ?? ''));
+        $existing = $editingId !== '' ? ($users[$editingId] ?? []) : [];
+        $actorRole = strtolower((string)($actor['role'] ?? 'admin'));
+        $requestedRole = strtolower((string)($data['role'] ?? 'petugas'));
+
+        // Proteksi RBAC: Admin tidak boleh mengubah akun Owner atau membuat/menaikkan role menjadi Owner
+        if ($actorRole !== 'owner') {
+            if (($existing['role'] ?? '') === 'owner') {
+                return ['success' => false, 'status' => 403, 'message' => 'Admin cannot modify an Owner account.'];
+            }
+            if ($requestedRole === 'owner') {
+                return ['success' => false, 'status' => 403, 'message' => 'Admin cannot assign or create an Owner role.'];
+            }
+        }
+
         $email = strtolower(trim($data['email']));
         $username = strtolower(trim($data['username']));
         $nfcUid = strtoupper(trim((string)($data['kartu_uid_nfc'] ?? '')));
@@ -263,11 +277,15 @@ class MasterDataService
         }
 
         $idUser = $editingId !== '' ? $editingId : 'USR_' . strtoupper(Str::random(6));
-        $existing = $editingId !== '' ? ($users[$editingId] ?? []) : [];
 
         $passwordHash = !empty($data['password'])
             ? Hash::make($data['password'])
             : ($existing['password_hash'] ?? Hash::make('parkspot123'));
+
+        $allowedRoles = $actorRole === 'owner'
+            ? ['admin', 'petugas', 'owner', 'member']
+            : ['admin', 'petugas', 'member'];
+        $finalRole = in_array($requestedRole, $allowedRoles, true) ? $requestedRole : 'petugas';
 
         $payload = [
             'id_user' => $idUser,
@@ -276,8 +294,8 @@ class MasterDataService
             'username' => $username,
             'password_hash' => $passwordHash,
             'kartu_uid_nfc' => $nfcUid,
-            'role' => in_array($data['role'] ?? 'petugas', ['admin', 'petugas', 'owner', 'member'], true) ? $data['role'] : 'petugas',
-            'assigned_id_lokasi' => ($data['role'] ?? '') === 'petugas' ? trim((string)($data['assigned_id_lokasi'] ?? '')) : '',
+            'role' => $finalRole,
+            'assigned_id_lokasi' => $finalRole === 'petugas' ? trim((string)($data['assigned_id_lokasi'] ?? '')) : '',
             'status_aktif' => $statusAktif,
         ];
 

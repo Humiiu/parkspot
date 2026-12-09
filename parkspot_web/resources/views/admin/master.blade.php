@@ -583,11 +583,17 @@
                                             @endif
                                         </td>
                                         <td class="px-5 py-3 text-right">
-                                            <button type="button"
-                                                    onclick='fillUserForm(@json(array_merge($u, ["id_user" => $u["id_user"] ?? $uid])))'
-                                                    class="text-xs font-semibold text-[#1B365D] hover:underline cursor-pointer">
-                                                Edit
-                                            </button>
+                                            @if($role === 'owner')
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F4F5] text-[#71717A]" title="Owner account cannot be modified by Admin">
+                                                    Protected
+                                                </span>
+                                            @else
+                                                <button type="button"
+                                                        onclick='fillUserForm(@json(array_merge($u, ["id_user" => $u["id_user"] ?? $uid])))'
+                                                        class="text-xs font-semibold text-[#1B365D] hover:underline cursor-pointer">
+                                                    Edit
+                                                </button>
+                                            @endif
                                         </td>
                                     </tr>
                                 @endif
@@ -620,7 +626,6 @@
                             <select name="role" id="u_role" required class="w-full h-9 rounded-lg border border-[#D4D4D8] px-2 text-xs font-semibold bg-white">
                                 <option value="petugas">Staff</option>
                                 <option value="admin">Admin</option>
-                                <option value="owner">Owner</option>
                                 <option value="member">Member</option>
                             </select>
                         </div>
@@ -774,6 +779,7 @@ function resetVehicleForm() {
     document.getElementById('veh-form').reset();
 }
 function fillUserForm(u) {
+    if (!u || u.role === 'owner') return;
     document.getElementById('user-form-title').textContent = 'Edit User';
     document.getElementById('u_id_user').value = u.id_user || '';
     document.getElementById('u_nama').value = u.nama_lengkap || '';
