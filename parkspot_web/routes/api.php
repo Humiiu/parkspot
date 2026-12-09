@@ -25,6 +25,7 @@ Route::prefix('v2')->group(function () {
 
     Route::get('/users/{idUser}/vehicles', [MobileApiController::class, 'getUserVehicles']);
     Route::post('/vehicles', [MobileApiController::class, 'addOrJoinVehicle']);
+    Route::post('/vehicles/remove', [MobileApiController::class, 'removeOrLeaveVehicle']);
 
     Route::post('/nfc/tap', [MobileApiController::class, 'nfcBridgeTap']);
     Route::get('/nfc/latest', [MobileApiController::class, 'nfcBridgeLatest']);

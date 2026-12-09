@@ -61,6 +61,14 @@ class GuestWebController extends Controller
             return redirect()->route('guest.paid', [$idLokasi, $idParkir, 't' => $token]);
         }
 
+        // Jika tamu baru saja bayar di Midtrans lalu menekan Back/Refresh, sinkronkan status otomatis
+        if (!empty($trx['last_qris_order_id'])) {
+            $sync = $this->parkingService->syncPendingQrisIfPaid($idLokasi, $idParkir, $this->midtrans);
+            if (!empty($sync['trx'])) {
+                $trx = $sync['trx'];
+            }
+        }
+
         $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}") ?? [];
         $slot = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$trx['id_slot']}") ?? [];
         $zona = !empty($slot['id_zona']) ? ($this->firebase->get("master_zona_parkir/{$idLokasi}/{$slot['id_zona']}") ?? []) : [];
@@ -141,6 +149,18 @@ class GuestWebController extends Controller
     {
         $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
         $token = (string)$request->query('t');
+
+        // Cek dulu apakah QRIS sebelumnya sudah dibayar di Midtrans sebelum membuat QR baru
+        if (!empty($trx['last_qris_order_id'])) {
+            $sync = $this->parkingService->syncPendingQrisIfPaid($idLokasi, $idParkir, $this->midtrans);
+            if (!empty($sync['paid'])) {
+                return redirect()->route('guest.paid', [$idLokasi, $idParkir, 't' => $token]);
+            }
+            if (!empty($sync['trx'])) {
+                $trx = $sync['trx'];
+            }
+        }
+
         $bill = $this->parkingService->calculateBill($idLokasi, $trx);
 
         if ($bill['sisa_tagihan'] <= 0) {
@@ -148,16 +168,35 @@ class GuestWebController extends Controller
         }
 
         $amount = $bill['sisa_tagihan'];
+        $forceNew = $request->boolean('new');
         $orderId = "{$idParkir}-" . time();
         $qrUrl = null;
         $qrDataUri = null;
         $midtransMode = 'sandbox_simulasi';
 
-        if (!empty(config('midtrans.server_key'))) {
+        // Reuse QR Midtrans yang masih aktif (< 12 menit, nominal sama) agar F5 refresh tidak membuang order_id
+        $canReuse = !$forceNew
+            && !empty($trx['last_qris_order_id'])
+            && !empty($trx['last_qris_qr_url'])
+            && (int)($trx['last_qris_amount'] ?? 0) === $amount
+            && !empty($trx['last_qris_created_at'])
+            && (time() - (int)$trx['last_qris_created_at']) < 720;
+
+        if ($canReuse) {
+            $orderId = (string)$trx['last_qris_order_id'];
+            $qrUrl = (string)$trx['last_qris_qr_url'];
+            $midtransMode = 'midtrans_live_sandbox';
+        } elseif (!empty(config('midtrans.server_key'))) {
             $charge = $this->midtrans->createQrisCharge($orderId, $amount);
             if (!empty($charge['success']) && !empty($charge['qr_url'])) {
                 $qrUrl = $charge['qr_url'];
                 $midtransMode = 'midtrans_live_sandbox';
+                $this->firebase->patchRoot([
+                    "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_order_id" => $orderId,
+                    "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_qr_url" => $qrUrl,
+                    "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_amount" => $amount,
+                    "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_created_at" => time(),
+                ]);
             }
         }
 
@@ -181,32 +220,22 @@ class GuestWebController extends Controller
 
     public function checkQrisStatus(Request $request, string $idLokasi, string $idParkir): \Illuminate\Http\JsonResponse
     {
-        $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
+        $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
         $token = (string)$request->query('t');
-        $bill = $this->parkingService->calculateBill($idLokasi, $trx);
+        $orderId = (string)$request->query('order_id', '');
 
-        if ($bill['sisa_tagihan'] <= 0) {
+        $sync = $this->parkingService->syncPendingQrisIfPaid($idLokasi, $idParkir, $this->midtrans, $orderId);
+        if (!empty($sync['paid'])) {
             return response()->json([
                 'paid' => true,
-                'redirect' => route('guest.paid', [$idLokasi, $idParkir, 't' => $token]),
+                'redirect' => route('guest.paid', [$idLokasi, $idParkir, 't' => $token], false),
             ]);
         }
 
-        $orderId = (string)$request->query('order_id', '');
-        if ($orderId !== '' && !empty(config('midtrans.server_key'))) {
-            $check = $this->midtrans->checkStatus($orderId);
-            $txStatus = $check['data']['transaction_status'] ?? '';
-            if (!empty($check['success']) && in_array($txStatus, ['settlement', 'capture'], true)) {
-                $paidAmount = (int)($check['data']['gross_amount'] ?? $bill['sisa_tagihan']);
-                $this->parkingService->markQrisPaid($idLokasi, $idParkir, max($paidAmount, $bill['sisa_tagihan']));
-                return response()->json([
-                    'paid' => true,
-                    'redirect' => route('guest.paid', [$idLokasi, $idParkir, 't' => $token]),
-                ]);
-            }
-        }
-
-        return response()->json(['paid' => false]);
+        return response()->json([
+            'paid' => false,
+            'status' => $sync['midtrans_status'] ?? 'pending',
+        ]);
     }
 
     public function simulateQrisSuccess(Request $request, string $idLokasi, string $idParkir): RedirectResponse

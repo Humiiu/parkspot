@@ -66,7 +66,13 @@
     </div>
 
     <div id="qris-actions-view" class="space-y-2.5">
-        <a href="{{ route('guest.qris', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}"
+        <div id="qris-status-feedback" class="hidden rounded-lg bg-[#FFF7ED] border border-[#FED7AA] px-3 py-2 text-center text-[11px] font-medium text-[#C2410C]"></div>
+        <button type="button" id="btn-check-qris"
+                onclick="checkQrisNow(true)"
+                class="w-full h-11 rounded-lg bg-[#1B365D] hover:bg-[#152B4A] text-white text-xs font-semibold flex items-center justify-center transition cursor-pointer">
+            Check Payment Status
+        </button>
+        <a href="{{ route('guest.qris', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token, 'new' => 1]) }}"
            class="w-full h-11 rounded-lg bg-white hover:bg-[#FAFAF9] text-[#1B365D] border border-[#D4D4D8] text-xs font-semibold flex items-center justify-center transition">
             Generate New QR
         </a>
@@ -80,13 +86,17 @@
     </div>
 </main>
 @php
-    $qrisStatusUrl = route('guest.qris.status', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token, 'order_id' => $orderId]);
+    $qrisStatusUrl = route('guest.qris.status', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token, 'order_id' => $orderId], false);
 @endphp
 <script>
     function copyMidtransQrUrl() {
         const url = @json($qrUrl ?? '');
         if (!url) return;
-        navigator.clipboard?.writeText(url);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).catch(() => fallbackCopy(url));
+        } else {
+            fallbackCopy(url);
+        }
         const btn = document.getElementById('btn-copy-qr-url');
         if (btn) {
             btn.textContent = 'Copied! Paste in Midtrans Simulator';
@@ -94,29 +104,73 @@
         }
     }
 
-    (function () {
-        const statusUrl = @json($qrisStatusUrl);
-        let checking = false;
-        const timer = setInterval(async () => {
-            if (checking || document.hidden) return;
-            checking = true;
-            try {
-                const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' } });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.paid) {
-                        clearInterval(timer);
-                        document.getElementById('qris-pending-view')?.classList.add('hidden');
-                        document.getElementById('qris-actions-view')?.classList.add('hidden');
-                        document.getElementById('qris-success-view')?.classList.remove('hidden');
-                        setTimeout(() => { window.location.href = data.redirect; }, 1400);
-                    }
+    function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+    }
+
+    const __qrisStatusUrl = @json($qrisStatusUrl);
+    let __qrisChecking = false;
+    let __qrisPaid = false;
+
+    async function checkQrisNow(manual) {
+        if (__qrisChecking || __qrisPaid) return;
+        __qrisChecking = true;
+        const btn = document.getElementById('btn-check-qris');
+        const feedback = document.getElementById('qris-status-feedback');
+        if (manual && btn) {
+            btn.disabled = true;
+            btn.textContent = 'Checking Midtrans...';
+        }
+        try {
+            const sep = __qrisStatusUrl.includes('?') ? '&' : '?';
+            const res = await fetch(__qrisStatusUrl + sep + '_=' + Date.now(), {
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store'
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.paid) {
+                    __qrisPaid = true;
+                    clearInterval(__qrisTimer);
+                    document.getElementById('qris-pending-view')?.classList.add('hidden');
+                    document.getElementById('qris-actions-view')?.classList.add('hidden');
+                    document.getElementById('qris-success-view')?.classList.remove('hidden');
+                    setTimeout(() => { window.location.href = data.redirect; }, 1200);
+                    return;
                 }
-            } catch (_) {
-            } finally {
-                checking = false;
+                if (manual && feedback) {
+                    feedback.textContent = 'Payment status is still pending on Midtrans. Complete payment in Simulator then tap Check Payment Status again.';
+                    feedback.classList.remove('hidden');
+                }
             }
-        }, 3000);
-    })();
+        } catch (_) {
+            if (manual && feedback) {
+                feedback.textContent = 'Could not reach server. Please try again.';
+                feedback.classList.remove('hidden');
+            }
+        } finally {
+            __qrisChecking = false;
+            if (manual && btn && !__qrisPaid) {
+                btn.disabled = false;
+                btn.textContent = 'Check Payment Status';
+            }
+        }
+    }
+
+    const __qrisTimer = setInterval(() => {
+        if (!document.hidden) checkQrisNow(false);
+    }, 3000);
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkQrisNow(false);
+    });
+    window.addEventListener('focus', () => checkQrisNow(false));
 </script>
 @endsection

@@ -71,6 +71,41 @@ class MobileApiTest extends TestCase
                 ->assertStatus(200)
                 ->assertJsonPath('data.0.linked_count', 2);
 
+            // 3b. Primary Owner removes Family Member (rotates Family Code) + old code rejected + rejoin & Leave Vehicle
+            $remResp = $this->postJson('/api/v2/vehicles/remove', [
+                'id_user' => $user1Id,
+                'plat_nomor' => $testPlate,
+                'target_user_id' => $user2Id,
+            ])->assertStatus(200)->assertJsonPath('success', true);
+            $newFamilyCode = $remResp->json('data.kode_keluarga');
+            $this->assertNotEmpty($newFamilyCode);
+            $this->assertNotEquals($familyCode, $newFamilyCode);
+
+            // Kode lama wajib ditolak setelah anggota dikeluarkan
+            $this->postJson('/api/v2/vehicles', [
+                'id_user' => $user2Id,
+                'plat_nomor' => $testPlate,
+                'jenis_kendaraan' => 'mobil',
+                'kode_keluarga' => $familyCode,
+            ])->assertStatus(403);
+
+            // Bergabung lagi dengan kode baru, lalu anggota keluar sendiri (Leave Vehicle)
+            $this->postJson('/api/v2/vehicles', [
+                'id_user' => $user2Id,
+                'plat_nomor' => $testPlate,
+                'jenis_kendaraan' => 'mobil',
+                'kode_keluarga' => $newFamilyCode,
+            ])->assertStatus(200)->assertJsonPath('success', true);
+
+            $this->postJson('/api/v2/vehicles/remove', [
+                'id_user' => $user2Id,
+                'plat_nomor' => $testPlate,
+            ])->assertStatus(200)->assertJsonPath('success', true);
+
+            $this->getJson("/api/v2/users/{$user1Id}/vehicles")
+                ->assertStatus(200)
+                ->assertJsonPath('data.0.linked_count', 1);
+
             // 4. Fetch Locations & 2x6 Slots
             $this->getJson('/api/v2/locations')
                 ->assertStatus(200)

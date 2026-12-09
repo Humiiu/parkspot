@@ -24,6 +24,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   bool _loading = true;
   bool _submitting = false;
   bool _isJoinMode = false;
+  String? _busyPlate;
   String? _error;
 
   List<VehicleItem> _vehicles = [];
@@ -115,6 +116,95 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _confirmRemoveMember(VehicleItem v, LinkedMember member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove Family Member?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Text(
+          'Remove ${member.namaLengkap} from ${v.platFormatted}? A new Family Code will be generated automatically so the previous code can no longer be used.',
+          style: const TextStyle(fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() {
+      _busyPlate = v.platNomorClean;
+      _error = null;
+    });
+    try {
+      final msg = await _api.removeOrLeaveVehicle(
+        idUser: widget.user.idUser,
+        platNomor: v.platNomorClean,
+        targetUserId: member.idUser,
+      );
+      await _loadVehicles();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: AppColors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyPlate = null);
+    }
+  }
+
+  Future<void> _confirmLeaveVehicle(VehicleItem v) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave Shared Vehicle?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Text(
+          'Remove ${v.platFormatted} from your account? You will need a valid Family Code from the primary owner to join again.',
+          style: const TextStyle(fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Leave', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() {
+      _busyPlate = v.platNomorClean;
+      _error = null;
+    });
+    try {
+      final msg = await _api.removeOrLeaveVehicle(
+        idUser: widget.user.idUser,
+        platNomor: v.platNomorClean,
+      );
+      await _loadVehicles();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: AppColors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyPlate = null);
     }
   }
 
@@ -333,7 +423,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Text(
-              'Each license plate can be linked to up to 2 family accounts. If your plate was previously registered by someone else, contact Admin with your original vehicle registration (STNK) for an ownership reset.',
+              'Each license plate can be linked to up to 2 family accounts. Primary owners can remove family members (rotating the Family Code), and family members can leave anytime when not actively booked or parked. For primary ownership resets, contact Admin with your original STNK.',
               style: TextStyle(fontSize: 12, color: AppColors.ink2, height: 1.45),
             ),
           ),
@@ -420,10 +510,61 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             ),
           ],
           if (v.linkedMembers.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: AppColors.line),
             const SizedBox(height: 8),
             Text(
-              'Linked (${v.linkedCount}/2): ${v.linkedMembers.map((m) => m.namaLengkap).join(', ')}',
-              style: const TextStyle(fontSize: 12, color: AppColors.ink2),
+              'Linked Accounts (${v.linkedCount}/2)',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.inkMuted),
+            ),
+            const SizedBox(height: 6),
+            ...v.linkedMembers.map((m) {
+              final canRemove = v.isOwner && m.peranAkses == 'family';
+              final isBusy = _busyPlate == v.platNomorClean;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${m.namaLengkap} · ${m.peranAkses == 'owner' ? 'Primary Owner' : 'Family'}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.ink2),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (canRemove)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.red,
+                          minimumSize: const Size(0, 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: isBusy ? null : () => _confirmRemoveMember(v, m),
+                        child: Text(
+                          isBusy ? 'Removing...' : 'Remove',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          ],
+          if (!v.isOwner) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(38),
+                foregroundColor: AppColors.red,
+                side: const BorderSide(color: AppColors.redBorder),
+              ),
+              onPressed: _busyPlate == v.platNomorClean ? null : () => _confirmLeaveVehicle(v),
+              icon: const Icon(Icons.logout_rounded, size: 15),
+              label: Text(
+                _busyPlate == v.platNomorClean ? 'Leaving...' : 'Leave Vehicle',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ],

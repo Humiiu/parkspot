@@ -40,7 +40,7 @@ class MidtransService
                 'Authorization' => $authHeader,
                 'Content-Type' => 'application/json',
                 'Accept' => 'application/json',
-            ])->connectTimeout(3)->timeout(4)->post("{$this->apiUrl}/v2/charge", $payload);
+            ])->connectTimeout(4)->timeout(10)->post("{$this->apiUrl}/v2/charge", $payload);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -94,7 +94,7 @@ class MidtransService
             $response = Http::withHeaders([
                 'Authorization' => $authHeader,
                 'Accept' => 'application/json',
-            ])->connectTimeout(3)->timeout(4)->get("{$this->apiUrl}/v2/{$orderId}/status");
+            ])->connectTimeout(4)->timeout(10)->get("{$this->apiUrl}/v2/{$orderId}/status");
 
             if ($response->successful()) {
                 return [
@@ -103,11 +103,13 @@ class MidtransService
                 ];
             }
 
+            Log::warning("Midtrans status check failed for {$orderId}: " . $response->body());
             return [
                 'success' => false,
                 'message' => $response->json('status_message') ?? 'Failed to check transaction status.',
             ];
         } catch (\Throwable $e) {
+            Log::warning("Midtrans status check exception for {$orderId}: " . $e->getMessage());
             return [
                 'success' => false,
                 'message' => $e->getMessage(),

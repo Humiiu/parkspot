@@ -794,11 +794,69 @@ class ParkingService
     /**
      * Tandai pembayaran QRIS berhasil (Webhook Midtrans atau simulasi sandbox) -> simpan waktu_bayar_qris & nominal_bayar_qris.
      */
-    public function markQrisPaid(string $idLokasi, string $idParkir, int $nominalDibayar): array
+    /**
+     * Cek otomatis ke Midtrans API jika ada order_id QRIS pending, lalu tandai lunas bila sudah settlement.
+     */
+    public function syncPendingQrisIfPaid(
+        string $idLokasi,
+        string $idParkir,
+        MidtransService $midtrans,
+        ?string $explicitOrderId = null
+    ): array {
+        $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
+        if (!is_array($trx)) {
+            return ['paid' => false, 'trx' => null, 'midtrans_status' => 'not_found'];
+        }
+        $trx = array_merge($trx, ['id_parkir' => $idParkir, 'id_lokasi' => $idLokasi]);
+
+        $bill = $this->calculateBill($idLokasi, $trx);
+        if ($bill['sisa_tagihan'] <= 0 && ($trx['status_bayar'] ?? '') === 'lunas_qris') {
+            return ['paid' => true, 'trx' => $trx, 'midtrans_status' => 'settlement'];
+        }
+
+        if (empty(config('midtrans.server_key'))) {
+            return ['paid' => false, 'trx' => $trx, 'midtrans_status' => 'no_key'];
+        }
+
+        $candidates = array_values(array_unique(array_filter([
+            trim((string)$explicitOrderId),
+            trim((string)($trx['last_qris_order_id'] ?? '')),
+        ])));
+
+        $lastStatus = 'pending';
+        foreach ($candidates as $oid) {
+            if (!empty($trx['last_paid_qris_order_id']) && $trx['last_paid_qris_order_id'] === $oid) {
+                continue;
+            }
+            $check = $midtrans->checkStatus($oid);
+            if (empty($check['success'])) {
+                continue;
+            }
+            $txStatus = strtolower((string)($check['data']['transaction_status'] ?? ''));
+            if ($txStatus !== '') {
+                $lastStatus = $txStatus;
+            }
+            if (in_array($txStatus, ['settlement', 'capture'], true)) {
+                $paidAmount = (int)($check['data']['gross_amount'] ?? $bill['sisa_tagihan']);
+                $res = $this->markQrisPaid($idLokasi, $idParkir, max($paidAmount, $bill['sisa_tagihan']), $oid);
+                $updated = array_merge($trx, $res['data'] ?? []);
+                return ['paid' => true, 'trx' => $updated, 'midtrans_status' => $txStatus];
+            }
+        }
+
+        return ['paid' => false, 'trx' => $trx, 'midtrans_status' => $lastStatus];
+    }
+
+    public function markQrisPaid(string $idLokasi, string $idParkir, int $nominalDibayar, ?string $orderId = null): array
     {
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
         if (!is_array($trx)) {
             return ['success' => false, 'status' => 404, 'message' => 'Transaction not found.'];
+        }
+
+        // Idempoten: cegah double-credit jika order_id yang sama terdeteksi dua kali
+        if ($orderId !== null && $orderId !== '' && ($trx['last_paid_qris_order_id'] ?? '') === $orderId) {
+            return ['success' => true, 'status' => 200, 'data' => $trx];
         }
 
         $now = Carbon::now('Asia/Jakarta');
@@ -809,7 +867,13 @@ class ParkingService
             'metode_bayar' => ($trx['status_parkir'] ?? '') === 'booked' ? 'booking_qris' : 'qris',
             'waktu_bayar_qris' => $now->toIso8601String(),
             'nominal_bayar_qris' => $akumulasiQris,
+            'last_qris_order_id' => '',
+            'last_qris_qr_url' => '',
+            'last_qris_amount' => 0,
         ];
+        if ($orderId !== null && $orderId !== '') {
+            $update['last_paid_qris_order_id'] = $orderId;
+        }
 
         $batch = [];
         foreach ($update as $field => $val) {

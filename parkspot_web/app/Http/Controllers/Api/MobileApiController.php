@@ -350,6 +350,16 @@ class MobileApiController extends Controller
         $orderId = $idParkir . '-' . Carbon::now('Asia/Jakarta')->format('His');
         $charge = $this->midtrans->createQrisCharge($orderId, $amountDue);
 
+        if (!empty($charge['success']) && !empty($charge['qr_url'])) {
+            $finalOrderId = $charge['order_id'] ?? $orderId;
+            $this->firebase->patchRoot([
+                "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_order_id" => $finalOrderId,
+                "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_qr_url" => $charge['qr_url'],
+                "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_amount" => $amountDue,
+                "trx_parkir/{$idLokasi}/{$idParkir}/last_qris_created_at" => time(),
+            ]);
+        }
+
         // Fallback QR string sandbox agar demo tidak macet bila jaringan ke Midtrans sedang lambat
         $qrString = $charge['qr_string'] ?? "00020101021226620014ID.PARKSPOT.WWW01189360091400000000010215{$orderId}53033605405{$amountDue}5802ID5908PARKSPOT6007BINTARO6304ABCD";
 
@@ -423,7 +433,7 @@ class MobileApiController extends Controller
             ]);
         }
 
-        $res = $this->parking->markQrisPaid($idLokasi, $idParkir, $paidAmount);
+        $res = $this->parking->markQrisPaid($idLokasi, $idParkir, $paidAmount, $validated['order_id'] ?? null);
         return response()->json([
             'success' => true,
             'paid' => true,
@@ -488,6 +498,22 @@ class MobileApiController extends Controller
             $validated['jenis_kendaraan'],
             $validated['warna'] ?? '',
             $validated['kode_keluarga'] ?? null
+        );
+        return response()->json($res, $res['status'] ?? 200);
+    }
+
+    public function removeOrLeaveVehicle(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_user' => 'required|string',
+            'plat_nomor' => 'required|string',
+            'target_user_id' => 'nullable|string',
+        ]);
+
+        $res = $this->master->removeOrLeaveVehicle(
+            $validated['id_user'],
+            $validated['plat_nomor'],
+            $validated['target_user_id'] ?? null
         );
         return response()->json($res, $res['status'] ?? 200);
     }

@@ -63,6 +63,7 @@ Seluruh proposal, diagram, dan kode program menggunakan penamaan 12 entitas stan
   2. **Skenario Mobil Keluarga (Maksimal 2 Akun)**:
      - Pendaftar pertama plat nomor menjadi `owner_utama` dan sistem menerbitkan **Kode Keluarga (6 Karakter)**.
      - Anggota keluarga (email kedua) yang ingin mendaftarkan plat yang sama wajib memasukkan kode keluarga tersebut (maksimal dibatasi 2 akun).
+     - Pemilik utama (`owner`) dapat mengeluarkan anggota keluarga (`family`) langsung dari aplikasi Mobile (sistem otomatis menonaktifkan relasi anggota tersebut dan memutar **Kode Keluarga baru 6 karakter** agar kode lama tidak bisa dipakai kembali), dan anggota keluarga juga dapat keluar sendiri (**Leave Vehicle**) selama tidak memiliki booking/sesi parkir aktif pada plat tersebut.
   3. **Solusi Anti-Orang Iseng / Troll**:
      - Booking mewajibkan pembayaran jam pertama (*non-refundable*) dan dibatasi 1 booking aktif per akun (mencegah spam booking liar).
      - Plat nomor yang sedang parkir aktif di mall otomatis dikunci oleh indeks `idx_active_plate` sehingga tidak bisa dipakai booking oleh akun keluarga lain.

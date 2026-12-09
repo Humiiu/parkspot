@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Services\FirebaseService;
+use App\Services\MidtransService;
 use App\Services\ParkingService;
 use App\Services\ReceiptService;
 use App\Services\ShiftService;
@@ -19,7 +20,8 @@ class PetugasWebController extends Controller
         protected FirebaseService $firebase,
         protected ShiftService $shiftService,
         protected ParkingService $parkingService,
-        protected ReceiptService $receiptService
+        protected ReceiptService $receiptService,
+        protected MidtransService $midtrans
     ) {}
 
     protected function currentUser(): array
@@ -263,6 +265,13 @@ class PetugasWebController extends Controller
         if ($lookupQuery !== '') {
             $found = $this->parkingService->findActiveParking($lokasiId, $lookupQuery);
             if ($found && ($found['status_parkir'] ?? '') === 'parkir') {
+                // Sinkronkan status Midtrans QRIS secara otomatis jika tamu/member baru saja bayar sebelum tiba di gerbang
+                if (!empty($found['last_qris_order_id'])) {
+                    $sync = $this->parkingService->syncPendingQrisIfPaid($lokasiId, $found['id_parkir'], $this->midtrans);
+                    if (!empty($sync['trx'])) {
+                        $found = $sync['trx'];
+                    }
+                }
                 $slotInfo = $slots[$found['id_slot'] ?? ''] ?? [];
                 $zonaInfo = $zones[$slotInfo['id_zona'] ?? ''] ?? [];
                 $activeLookup = array_merge($found, [
