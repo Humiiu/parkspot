@@ -230,6 +230,20 @@ class MasterDataService
     {
         $users = $this->firebase->get('master_user') ?? [];
         $editingId = trim((string)($data['id_user'] ?? ''));
+        $existing = $editingId !== '' ? ($users[$editingId] ?? []) : [];
+        $actorRole = strtolower((string)($actor['role'] ?? 'admin'));
+        $requestedRole = strtolower((string)($data['role'] ?? 'petugas'));
+
+        // Proteksi RBAC: Admin tidak boleh mengubah akun Owner atau membuat/menaikkan role menjadi Owner
+        if ($actorRole !== 'owner') {
+            if (($existing['role'] ?? '') === 'owner') {
+                return ['success' => false, 'status' => 403, 'message' => 'Admin cannot modify an Owner account.'];
+            }
+            if ($requestedRole === 'owner') {
+                return ['success' => false, 'status' => 403, 'message' => 'Admin cannot assign or create an Owner role.'];
+            }
+        }
+
         $email = strtolower(trim($data['email']));
         $username = strtolower(trim($data['username']));
         $nfcUid = strtoupper(trim((string)($data['kartu_uid_nfc'] ?? '')));
@@ -263,11 +277,15 @@ class MasterDataService
         }
 
         $idUser = $editingId !== '' ? $editingId : 'USR_' . strtoupper(Str::random(6));
-        $existing = $editingId !== '' ? ($users[$editingId] ?? []) : [];
 
         $passwordHash = !empty($data['password'])
             ? Hash::make($data['password'])
             : ($existing['password_hash'] ?? Hash::make('parkspot123'));
+
+        $allowedRoles = $actorRole === 'owner'
+            ? ['admin', 'petugas', 'owner', 'member']
+            : ['admin', 'petugas', 'member'];
+        $finalRole = in_array($requestedRole, $allowedRoles, true) ? $requestedRole : 'petugas';
 
         $payload = [
             'id_user' => $idUser,
@@ -276,8 +294,8 @@ class MasterDataService
             'username' => $username,
             'password_hash' => $passwordHash,
             'kartu_uid_nfc' => $nfcUid,
-            'role' => in_array($data['role'] ?? 'petugas', ['admin', 'petugas', 'owner', 'member'], true) ? $data['role'] : 'petugas',
-            'assigned_id_lokasi' => ($data['role'] ?? '') === 'petugas' ? trim((string)($data['assigned_id_lokasi'] ?? '')) : '',
+            'role' => $finalRole,
+            'assigned_id_lokasi' => $finalRole === 'petugas' ? trim((string)($data['assigned_id_lokasi'] ?? '')) : '',
             'status_aktif' => $statusAktif,
         ];
 
@@ -362,6 +380,130 @@ class MasterDataService
         ]);
 
         return ['success' => true, 'status' => 201, 'message' => "Vehicle registered. Your Family Code: {$kodeKeluarga}", 'data' => $vehicleData];
+    }
+
+    /**
+     * Primary Owner menghapus anggota keluarga (auto-rotasi Kode Keluarga) ATAU
+     * Anggota keluarga keluar sendiri (Leave Vehicle), selama tidak ada booking/parkir aktif (UJI-13).
+     */
+    public function removeOrLeaveVehicle(string $actorUserId, string $platNomor, ?string $targetUserId = null): array
+    {
+        $clean = FirebaseService::normalizePlate($platNomor);
+        if (strlen($clean) < 4) {
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid license plate format.'];
+        }
+
+        $boot = $this->firebase->getMany([
+            "master_kendaraan/{$clean}",
+            'master_user_kendaraan',
+            'master_lokasi',
+        ]);
+        $vehicle = $boot["master_kendaraan/{$clean}"] ?? null;
+        if (!is_array($vehicle)) {
+            return ['success' => false, 'status' => 404, 'message' => 'License plate not found.'];
+        }
+
+        $relasiAll = $boot['master_user_kendaraan'] ?? [];
+        $actorKey = FirebaseService::userVehicleKey($actorUserId, $clean);
+        $actorRel = $relasiAll[$actorKey] ?? null;
+        if (!is_array($actorRel) || empty($actorRel['status_aktif'])) {
+            return ['success' => false, 'status' => 403, 'message' => 'You do not have active access to this vehicle.'];
+        }
+
+        $actorRole = $actorRel['peran_akses'] ?? 'family';
+        $targetId = trim((string)($targetUserId ?? ''));
+        $isSelfLeave = false;
+
+        if ($actorRole === 'family') {
+            if ($targetId !== '' && $targetId !== $actorUserId) {
+                return ['success' => false, 'status' => 403, 'message' => 'Family members can only leave their own vehicle access.'];
+            }
+            $targetId = $actorUserId;
+            $targetKey = $actorKey;
+            $isSelfLeave = true;
+        } else {
+            if ($targetId === '' || $targetId === $actorUserId) {
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => 'Primary owners cannot leave directly. Remove a family member or contact Admin with your STNK to reset ownership.',
+                ];
+            }
+            $targetKey = FirebaseService::userVehicleKey($targetId, $clean);
+            $targetRel = $relasiAll[$targetKey] ?? null;
+            if (!is_array($targetRel) || empty($targetRel['status_aktif']) || ($targetRel['peran_akses'] ?? '') !== 'family') {
+                return ['success' => false, 'status' => 404, 'message' => 'Active family member not found for this vehicle.'];
+            }
+        }
+
+        // Pengaman: cegah pencabutan bila akun target masih punya booking atau sesi parkir aktif untuk plat ini
+        $locations = $boot['master_lokasi'] ?? [];
+        $trxPaths = [];
+        foreach ($locations as $locId => $loc) {
+            if (is_array($loc)) {
+                $trxPaths[] = "trx_parkir/{$locId}";
+            }
+        }
+        if (!empty($trxPaths)) {
+            $trxByLoc = $this->firebase->getMany($trxPaths);
+            foreach ($trxByLoc as $trxList) {
+                if (!is_array($trxList)) continue;
+                foreach ($trxList as $t) {
+                    if (
+                        is_array($t) &&
+                        ($t['id_user'] ?? '') === $targetId &&
+                        ($t['plat_nomor_clean'] ?? '') === $clean &&
+                        in_array($t['status_parkir'] ?? '', ['booked', 'parkir'], true)
+                    ) {
+                        $msg = $isSelfLeave
+                            ? 'Cannot leave vehicle while you have an active booking or parking session for this plate.'
+                            : 'Cannot remove this member while they have an active booking or parking session for this plate.';
+                        return ['success' => false, 'status' => 422, 'message' => $msg];
+                    }
+                }
+            }
+        }
+
+        $platFmt = FirebaseService::formatPlate($clean);
+        if ($isSelfLeave) {
+            $log = $this->firebase->buildLogEntry('GLOBAL', $actorUserId, 'FAMILY_LEAVE', [
+                'pesan' => "Family member left shared vehicle {$platFmt}",
+                'plat_nomor_clean' => $clean,
+            ]);
+            $this->firebase->patchRoot([
+                "master_user_kendaraan/{$targetKey}/status_aktif" => false,
+                $log['path'] => $log['data'],
+            ]);
+
+            return [
+                'success' => true,
+                'status' => 200,
+                'message' => "You have left vehicle {$platFmt}.",
+            ];
+        }
+
+        // Primary Owner mengeluarkan anggota -> otomatis rotasi Kode Keluarga baru 6 karakter
+        $newCode = strtoupper(Str::random(6));
+        $log = $this->firebase->buildLogEntry('GLOBAL', $actorUserId, 'FAMILY_REMOVE', [
+            'pesan' => "Primary owner removed family member {$targetId} from {$platFmt} and rotated Family Code",
+            'plat_nomor_clean' => $clean,
+            'target_user' => $targetId,
+        ]);
+        $this->firebase->patchRoot([
+            "master_user_kendaraan/{$targetKey}/status_aktif" => false,
+            "master_kendaraan/{$clean}/kode_keluarga" => $newCode,
+            $log['path'] => $log['data'],
+        ]);
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'message' => "Family member removed from {$platFmt}. New Family Code: {$newCode}",
+            'data' => [
+                'plat_nomor_clean' => $clean,
+                'kode_keluarga' => $newCode,
+            ],
+        ];
     }
 
     /**

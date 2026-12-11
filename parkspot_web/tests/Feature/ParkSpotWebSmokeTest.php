@@ -58,7 +58,29 @@ class ParkSpotWebSmokeTest extends TestCase
             $this->get(route('admin.master', ['tab' => 'lokasi-tarif']))->assertStatus(200)->assertSee('Locations &amp; Rates', false);
             $this->get(route('admin.master', ['tab' => 'area-slot']))->assertStatus(200)->assertSee('Areas / Floors');
             $this->get(route('admin.master', ['tab' => 'kendaraan']))->assertStatus(200)->assertSee('Vehicles');
-            $this->get(route('admin.master', ['tab' => 'user-nfc']))->assertStatus(200)->assertSee('Users');
+            $this->get(route('admin.master', ['tab' => 'user-nfc']))
+                ->assertStatus(200)
+                ->assertSee('Users')
+                ->assertSee('Protected')
+                ->assertDontSee('<option value="owner">', false);
+
+            // RBAC: Admin tidak boleh mengubah akun Owner atau membuat role Owner
+            $this->post(route('admin.master.user'), [
+                'id_user' => 'USR_OWNER',
+                'nama_lengkap' => 'Owner Dibajak',
+                'email' => 'owner@parkspot.id',
+                'username' => 'owner',
+                'role' => 'admin',
+                'status_aktif' => 1,
+            ])->assertSessionHas('error', 'Admin cannot modify an Owner account.');
+
+            $this->post(route('admin.master.user'), [
+                'nama_lengkap' => 'Fake Owner',
+                'email' => 'fake.owner@parkspot.id',
+                'username' => 'fakeowner',
+                'role' => 'owner',
+                'status_aktif' => 1,
+            ])->assertSessionHasErrors('role');
             $this->get(route('admin.shift', ['tab' => 'berjalan']))->assertStatus(200)->assertSee('Active Shifts');
             $this->get(route('admin.shift', ['tab' => 'riwayat']))->assertStatus(200)->assertSee('Closed Shifts');
 

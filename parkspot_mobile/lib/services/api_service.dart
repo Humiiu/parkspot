@@ -334,6 +334,21 @@ class ApiService {
     return (res['message'] ?? 'Vehicle saved.').toString();
   }
 
+  Future<String> removeOrLeaveVehicle({
+    required String idUser,
+    required String platNomor,
+    String? targetUserId,
+  }) async {
+    final res = await _post('/vehicles/remove', {
+      'id_user': idUser,
+      'plat_nomor': platNomor.trim(),
+      if (targetUserId != null && targetUserId.trim().isNotEmpty)
+        'target_user_id': targetUserId.trim(),
+    });
+    _vehiclesCache.remove(idUser);
+    return (res['message'] ?? 'Vehicle access updated.').toString();
+  }
+
   Future<Map<String, dynamic>> sendNfcBridgeTap(String uid) async {
     return _post('/nfc/tap', {
       'uid': uid.trim().toUpperCase(),

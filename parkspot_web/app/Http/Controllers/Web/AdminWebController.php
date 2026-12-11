@@ -428,7 +428,7 @@ class AdminWebController extends Controller
             'email' => 'required|email|max:120',
             'username' => 'required|string|max:50',
             'password' => 'nullable|string|min:6',
-            'role' => 'required|in:admin,petugas,owner,member',
+            'role' => 'required|in:admin,petugas,member',
             'assigned_id_lokasi' => 'nullable|string',
             'kartu_uid_nfc' => 'nullable|string|max:60',
             'status_aktif' => 'nullable|boolean',
