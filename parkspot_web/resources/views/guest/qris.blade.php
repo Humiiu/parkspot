@@ -70,13 +70,16 @@
            class="w-full h-11 rounded-lg bg-white hover:bg-[#FAFAF9] text-[#1B365D] border border-[#D4D4D8] text-xs font-semibold flex items-center justify-center transition">
             Generate New QR
         </a>
-        <form method="POST" action="{{ route('guest.qris.simulate', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}">
-            @csrf
-            <button type="submit"
-                    class="w-full h-10 rounded-lg text-[#71717A] hover:text-[#18181B] text-xs font-semibold transition cursor-pointer">
-                Confirm Payment (Sandbox Fallback)
-            </button>
-        </form>
+        @if(!empty($allowSandboxFallback))
+            <form method="POST" action="{{ route('guest.qris.simulate', [$trx['id_lokasi'], $trx['id_parkir'], 't' => $token]) }}">
+                @csrf
+                <input type="hidden" name="order_id" value="{{ $orderId }}">
+                <button type="submit"
+                        class="w-full h-10 rounded-lg text-[#71717A] hover:text-[#18181B] text-xs font-semibold transition cursor-pointer">
+                    Confirm Payment (Sandbox Fallback)
+                </button>
+            </form>
+        @endif
     </div>
 </main>
 @php

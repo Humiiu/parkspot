@@ -176,6 +176,7 @@ class GuestWebController extends Controller
             'qrDataUri' => $qrDataUri,
             'orderId' => $orderId,
             'midtransMode' => $midtransMode,
+            'allowSandboxFallback' => (bool)config('midtrans.allow_sandbox_fallback', false),
         ]);
     }
 
@@ -197,8 +198,13 @@ class GuestWebController extends Controller
             $check = $this->midtrans->checkStatus($orderId);
             $txStatus = $check['data']['transaction_status'] ?? '';
             if (!empty($check['success']) && in_array($txStatus, ['settlement', 'capture'], true)) {
-                $paidAmount = (int)($check['data']['gross_amount'] ?? $bill['sisa_tagihan']);
-                $this->parkingService->markQrisPaid($idLokasi, $idParkir, max($paidAmount, $bill['sisa_tagihan']));
+                $paidAmount = (int)round((float)($check['data']['gross_amount'] ?? $bill['sisa_tagihan']));
+                $this->parkingService->markQrisPaid(
+                    $idLokasi,
+                    $idParkir,
+                    $paidAmount > 0 ? $paidAmount : $bill['sisa_tagihan'],
+                    $orderId
+                );
                 return response()->json([
                     'paid' => true,
                     'redirect' => route('guest.paid', [$idLokasi, $idParkir, 't' => $token]),
@@ -211,12 +217,17 @@ class GuestWebController extends Controller
 
     public function simulateQrisSuccess(Request $request, string $idLokasi, string $idParkir): RedirectResponse
     {
+        if (!config('midtrans.allow_sandbox_fallback', false)) {
+            abort(403, 'Sandbox payment fallback is disabled.');
+        }
+
         $trx = $this->loadVerifiedTicket($request, $idLokasi, $idParkir);
         $token = (string)$request->query('t');
         $bill = $this->parkingService->calculateBill($idLokasi, $trx);
 
         if ($bill['sisa_tagihan'] > 0) {
-            $this->parkingService->markQrisPaid($idLokasi, $idParkir, $bill['sisa_tagihan']);
+            $orderId = trim((string)$request->input('order_id', '')) ?: ("SIM-{$idParkir}-" . time());
+            $this->parkingService->markQrisPaid($idLokasi, $idParkir, $bill['sisa_tagihan'], $orderId);
         }
 
         return redirect()->route('guest.paid', [$idLokasi, $idParkir, 't' => $token])

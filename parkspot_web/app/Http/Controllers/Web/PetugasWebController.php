@@ -173,6 +173,7 @@ class PetugasWebController extends Controller
             ? $this->receiptService->buildReceiptData('entry', $lokasiId, $selectedTrx, $user['nama_lengkap'])
             : null;
         $tarifMobil = $this->parkingService->getTariff($lokasiId, 'mobil');
+        $capacity = $this->parkingService->getLocationCapacitySummary($lokasiId);
 
         return view('pos.gate-in', [
             'user' => $user,
@@ -183,6 +184,7 @@ class PetugasWebController extends Controller
             'selectedTrx' => $selectedTrx,
             'receipt' => $receipt,
             'tarifMobil' => $tarifMobil,
+            'capacity' => $capacity,
         ]);
     }
 

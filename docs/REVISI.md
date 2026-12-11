@@ -129,3 +129,17 @@ Seluruh proposal, diagram, dan kode program menggunakan penamaan 12 entitas stan
 * **Logout vs Shift**: Logout hanya menutup sesi login; shift kasir tetap terbuka sampai Tutup Shift (blind closing) atau Tutup Paksa oleh Admin/Owner.
 * **Use Case Petugas**: "Jaga Slot Booking (Oranye) & Update Status Belum Keluar" diganti "Pindai QR Booking Member di Gerbang Masuk"; relokasi overstay dilakukan otomatis oleh sistem.
 
+### Sinkronisasi PPT Quality Plan (4 Desember 2026)
+* Pembaruan presentasi memusatkan 3 hasil revisi utama: denah statis 2×6 maksimal 12 slot per zona, berbagi kendaraan memakai Kode Keluarga maksimal 2 akun, dan pengelolaan beberapa cabang mal secara terpisah.
+* Slide ERD menampilkan struktur terbaru 12 entitas standar beserta entitas kunci `master_lokasi`, `master_zona_parkir`, dan `master_user_kendaraan`.
+
+### Catatan Uji Coba Manual & Perbaikan QC (10 Desember 2026)
+* Uji baca-saja Web: login Admin, Owner, dan Petugas berhasil; halaman Parking Map, Master Data, Shifts, Activity Log, Reports, Gate In, Gate Out, dan Close Shift dapat dibuka. Filter tanggal laporan Owner berfungsi. `/api/v2/health` merespons HTTP 200.
+* Uji Flutter lokal: `flutter analyze` tanpa temuan dan `flutter test` lulus (1 widget test). APK debug berhasil dipasang di emulator Android; uji koneksi dari aplikasi ke API v2 berhasil.
+* **Perbaikan QC & Keamanan (Tahap 1–3 selesai 10 Desember 2026):**
+  1. **Algoritma Jarak Terdekat (`A01 → A07 → A02 → A08`):** Memperbaiki perhitungan `urutan_jarak` grid `2×6` dari titik `Gate / Lobby →` di sisi kiri *Driving Lane* (`ParkingService::computeGridDistanceRank()`), menyinkronkan 90 slot di Firebase live secara non-destruktif, serta menambahkan penanda arah pada denah Admin, Petugas, Guest, dan Flutter Mobile.
+  2. **Penanganan Lahan Penuh & Pemisahan Motor/Mobil:** Menghapus fallback motor-ke-slot-mobil saat zona motor penuh serta menambahkan badge sisa slot (`Car` & `Motorcycle`) dan peringatan *Parking Full* langsung di layar Pos Gate In.
+  3. **Hardening Keamanan & Anti-Dobel QRIS:** Menghapus fallback login dengan hash mentah (`AuthService` & `ShiftService`), mengaktifkan verifikasi signature SHA-512 pada webhook Midtrans, menambahkan *idempotency* `paid_order_ids` agar pembayaran QRIS tidak tercatat ganda, memvalidasi kepemilikan kendaraan & waktu booking di masa depan, serta mengunci tombol simulasi sandbox lewat flag `MIDTRANS_ALLOW_SANDBOX_FALLBACK` (default `false`).
+  4. **Stabilitas Test & Aksesibilitas:** Memperbaiki error `419` CSRF saat `php artisan optimize` aktif (`Tests\TestCase`), menambahkan `ParkingAlgorithmTest` (**7 passed, 156 assertions**), dan membereskan 4 temuan aksesibilitas (logo dekoratif navbar, label filter lokasi/tanggal Owner, dan kontras warna teks audit kas `#B91C1C` / `#52525B`).
+  5. **Anti-Fraud Gate Out, Bearer Token API v2 & Penguncian Firebase Rules (Tahap 4A–4C):** Menolak penandaan QRIS manual di pos Gate Out bila masih ada sisa tagihan (petugas hanya bisa menerima tunai atau mengarahkan ke QRIS Midtrans terverifikasi lalu refresh status), mengamankan seluruh endpoint privat Member (`/bookings`, `/users/{id}/*`, `/tickets/*`, `/vehicles`) dengan *Signed HMAC-SHA256 Bearer Token* terintegrasi ke Flutter (`SessionService` & `ApiService`), serta mengunci dan men-deploy `database.rules.json` (`.read: false`, `.write: false` di root; hanya `master_slot_parkir/$id_lokasi` yang `.read: true` untuk *real-time* denah Flutter) dengan autentikasi `FIREBASE_DATABASE_SECRET` di sisi server Laravel.
+

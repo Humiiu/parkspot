@@ -79,8 +79,10 @@
             @endforeach
         </div>
 
-        <div class="rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex flex-col items-center justify-center py-4 text-[11px] font-medium text-[#71717A]">
+        <div class="rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex flex-col items-center justify-between py-2.5 text-[10px] font-medium text-[#71717A]">
+            <span class="px-1 py-0.5 rounded bg-[#EEF2F6] text-[#1B365D] font-bold leading-tight text-center">Gate<br>↓</span>
             <span class="[writing-mode:vertical-rl] rotate-180 tracking-widest uppercase">Lane</span>
+            <span class="h-3"></span>
         </div>
 
         <div class="space-y-2.5">

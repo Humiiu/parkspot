@@ -61,6 +61,5 @@ Buka di browser: **`http://127.0.0.1:8000`**
 | **Admin** | `admin` | `admin123` | Login Web |
 | **Owner** | `owner` | `owner123` | Login Web |
 | **Petugas** | `petugas` | `petugas123` | Login Web POS (UID NFC terdaftar: `44419DAB`) |
-| **Member** | *(daftar baru)* | *(min. 6 karakter)* | Daftar via tab **Create Account** di aplikasi Mobile |
 
 > **Tips NFC Reader Bridge:** Di halaman **Sign In** aplikasi Mobile, ketuk logo **ParkSpot 5×** untuk menjadikan HP NFC sebagai pembaca kartu langsung ke Web POS/Admin.

@@ -48,8 +48,8 @@ class AuthService
             return ['success' => false, 'status' => 403, 'message' => 'Account is inactive. Please contact an administrator.'];
         }
 
-        $storedHash = $foundUser['password_hash'] ?? '';
-        $valid = ($storedHash !== '' && Hash::check($password, $storedHash)) || ($password === $storedHash);
+        $storedHash = (string)($foundUser['password_hash'] ?? '');
+        $valid = $storedHash !== '' && Hash::check($password, $storedHash);
 
         if (!$valid) {
             return ['success' => false, 'status' => 401, 'message' => 'Invalid username or password.'];
@@ -68,6 +68,7 @@ class AuthService
             'status' => 200,
             'message' => 'Signed in successfully.',
             'user' => $foundUser,
+            'token' => $this->issueApiToken($foundUser),
         ];
     }
 
@@ -128,6 +129,54 @@ class AuthService
             'status' => 201,
             'message' => 'Member registration successful.',
             'user' => $userData,
+            'token' => $this->issueApiToken($userData),
         ];
+    }
+
+    /**
+     * Terbitkan Bearer token bertanda tangan HMAC-SHA256 untuk API Mobile (0 round-trip DB).
+     */
+    public function issueApiToken(array $user, int $ttlSeconds = 604800): string
+    {
+        $now = time();
+        $payload = [
+            'uid' => (string)($user['id_user'] ?? ''),
+            'role' => (string)($user['role'] ?? 'member'),
+            'iat' => $now,
+            'exp' => $now + max(300, $ttlSeconds),
+        ];
+        $encoded = rtrim(strtr(base64_encode(json_encode($payload)), '+/', '-_'), '=');
+        $sig = hash_hmac('sha256', $encoded, (string)config('app.key'));
+
+        return "{$encoded}.{$sig}";
+    }
+
+    /**
+     * Verifikasi tanda tangan dan masa berlaku Bearer token API Mobile.
+     */
+    public function verifyApiToken(string $token): ?array
+    {
+        $parts = explode('.', trim($token), 2);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return null;
+        }
+
+        [$encoded, $providedSig] = $parts;
+        $expectedSig = hash_hmac('sha256', $encoded, (string)config('app.key'));
+        if (!hash_equals($expectedSig, $providedSig)) {
+            return null;
+        }
+
+        $padded = strtr($encoded, '-_', '+/') . str_repeat('=', (4 - strlen($encoded) % 4) % 4);
+        $decoded = json_decode((string)base64_decode($padded, true), true);
+        if (!is_array($decoded) || empty($decoded['uid'])) {
+            return null;
+        }
+
+        if ((int)($decoded['exp'] ?? 0) < time()) {
+            return null;
+        }
+
+        return $decoded;
     }
 }

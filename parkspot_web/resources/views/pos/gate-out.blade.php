@@ -129,21 +129,26 @@
                         </div>
 
                         @if($lookupBill['sisa_tagihan'] > 0)
-                            <div>
-                                <div class="text-xs font-medium text-[#52525B] mb-2">Payment Method</div>
-                                <div class="grid grid-cols-2 gap-3">
-                                    <label class="cursor-pointer">
-                                        <input type="radio" name="metode_bayar" value="tunai" checked class="peer sr-only">
-                                        <span class="flex items-center justify-center h-11 rounded-lg border-[1.5px] border-[#D4D4D8] text-sm font-medium text-[#52525B] peer-checked:bg-[#EEF2F6] peer-checked:border-[#1B365D] peer-checked:text-[#1B365D] peer-checked:font-bold">
-                                            Cash
-                                        </span>
-                                    </label>
-                                    <label class="cursor-pointer">
-                                        <input type="radio" name="metode_bayar" value="qris" class="peer sr-only">
-                                        <span class="flex items-center justify-center h-11 rounded-lg border-[1.5px] border-[#D4D4D8] text-sm font-medium text-[#52525B] peer-checked:bg-[#EEF2F6] peer-checked:border-[#1B365D] peer-checked:text-[#1B365D] peer-checked:font-bold">
-                                            Counter QRIS
-                                        </span>
-                                    </label>
+                            <div class="space-y-3">
+                                <input type="hidden" name="metode_bayar" value="tunai">
+                                <div class="rounded-lg border border-[#D4D4D8] bg-[#FAFAF9] p-3 text-xs text-[#52525B] space-y-2">
+                                    <div class="font-semibold text-[#18181B]">Cash Settlement at Gate</div>
+                                    <p class="leading-relaxed">
+                                        Collect cash from the visitor, or let them pay via verified Midtrans QRIS and refresh status below.
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                                        @if(!empty($activeLookup['guest_token']))
+                                            <a href="{{ route('guest.qris', [$activeLookup['id_lokasi'], $activeLookup['id_parkir'], 't' => $activeLookup['guest_token']]) }}"
+                                               target="_blank"
+                                               class="inline-flex items-center px-3 py-1.5 rounded-md border border-[#1B365D] bg-white hover:bg-[#EEF2F6] text-[11px] font-semibold text-[#1B365D]">
+                                                Show Midtrans QRIS
+                                            </a>
+                                        @endif
+                                        <a href="{{ route('pos.gate_out', ['q' => $activeLookup['id_parkir'], 'refresh' => 1]) }}"
+                                           class="inline-flex items-center px-3 py-1.5 rounded-md border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-[11px] font-semibold text-[#18181B]">
+                                            Refresh QRIS Status
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
                         @else
@@ -152,7 +157,7 @@
 
                         <button type="submit"
                                 class="w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] text-white font-bold text-[15px] cursor-pointer">
-                            Confirm Payment &amp; Open Gate
+                            {{ $lookupBill['sisa_tagihan'] > 0 ? 'Collect Cash & Open Gate' : 'Confirm QRIS Paid & Open Gate' }}
                         </button>
                     </form>
                 @else

@@ -28,7 +28,7 @@ class MobileApiTest extends TestCase
                 ->assertStatus(200)
                 ->assertJsonPath('success', true);
 
-            // 2. Register Member 1 & Member 2 + Login
+            // 2. Register Member 1 & Member 2 + Login (mendapat Signed Bearer Token)
             $reg1 = $this->postJson('/api/v2/auth/register', [
                 'nama_lengkap' => 'Andi Pratama',
                 'email' => $email1,
@@ -36,6 +36,8 @@ class MobileApiTest extends TestCase
                 'password' => 'secret123',
             ])->assertStatus(201)->assertJsonPath('success', true);
             $user1Id = $reg1->json('user.id_user');
+            $token1 = $reg1->json('token');
+            $this->assertNotEmpty($token1);
 
             $reg2 = $this->postJson('/api/v2/auth/register', [
                 'nama_lengkap' => 'Siti Rahayu',
@@ -44,14 +46,21 @@ class MobileApiTest extends TestCase
                 'password' => 'secret123',
             ])->assertStatus(201)->assertJsonPath('success', true);
             $user2Id = $reg2->json('user.id_user');
+            $token2 = $reg2->json('token');
+            $this->assertNotEmpty($token2);
 
-            $this->postJson('/api/v2/auth/login', [
+            $loginResp = $this->postJson('/api/v2/auth/login', [
                 'identifier' => $uname1,
                 'password' => 'secret123',
             ])->assertStatus(200)->assertJsonPath('user.role', 'member');
+            $this->assertNotEmpty($loginResp->json('token'));
+
+            // API Auth guards: tanpa token ditolak 401, akses akun orang lain ditolak 403
+            $this->getJson("/api/v2/users/{$user1Id}/vehicles")->assertStatus(401);
+            $this->withToken($token2)->getJson("/api/v2/users/{$user1Id}/vehicles")->assertStatus(403);
 
             // 3. Add Vehicle (Owner) & Join via Family Code (UJI-13)
-            $veh1 = $this->postJson('/api/v2/vehicles', [
+            $veh1 = $this->withToken($token1)->postJson('/api/v2/vehicles', [
                 'id_user' => $user1Id,
                 'plat_nomor' => $testPlate,
                 'jenis_kendaraan' => 'mobil',
@@ -60,14 +69,14 @@ class MobileApiTest extends TestCase
             $familyCode = $veh1->json('data.kode_keluarga');
             $this->assertNotEmpty($familyCode);
 
-            $this->postJson('/api/v2/vehicles', [
+            $this->withToken($token2)->postJson('/api/v2/vehicles', [
                 'id_user' => $user2Id,
                 'plat_nomor' => $testPlate,
                 'jenis_kendaraan' => 'mobil',
                 'kode_keluarga' => $familyCode,
             ])->assertStatus(200)->assertJsonPath('success', true);
 
-            $this->getJson("/api/v2/users/{$user1Id}/vehicles")
+            $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/vehicles")
                 ->assertStatus(200)
                 ->assertJsonPath('data.0.linked_count', 2);
 
@@ -83,8 +92,28 @@ class MobileApiTest extends TestCase
             $recommendedSlot = $slotsResp->json('data.recommended_slot');
             $this->assertNotEmpty($recommendedSlot);
 
-            // 5. Create Booking (UJI-05, UJI-12, UJI-20)
-            $bookResp = $this->postJson('/api/v2/bookings', [
+            // 5. Security checks on booking: unowned plate (403) & past time (422)
+            $this->withToken($token1)->postJson('/api/v2/bookings', [
+                'id_lokasi' => 'LOC_BXC',
+                'id_user' => $user1Id,
+                'plat_nomor' => 'B 9999 UNW',
+                'waktu_mulai' => $startTime,
+                'durasi_jam' => 1,
+                'jenis_kendaraan' => 'mobil',
+            ])->assertStatus(403);
+
+            $pastTime = Carbon::now('Asia/Jakarta')->subHours(2)->toIso8601String();
+            $this->withToken($token1)->postJson('/api/v2/bookings', [
+                'id_lokasi' => 'LOC_BXC',
+                'id_user' => $user1Id,
+                'plat_nomor' => $testPlate,
+                'waktu_mulai' => $pastTime,
+                'durasi_jam' => 1,
+                'jenis_kendaraan' => 'mobil',
+            ])->assertStatus(422);
+
+            // Create Booking (UJI-05, UJI-12, UJI-20)
+            $bookResp = $this->withToken($token1)->postJson('/api/v2/bookings', [
                 'id_lokasi' => 'LOC_BXC',
                 'id_user' => $user1Id,
                 'plat_nomor' => $testPlate,
@@ -96,7 +125,7 @@ class MobileApiTest extends TestCase
             $bookingId = $bookResp->json('data.id_parkir');
 
             // Second active booking by same member must be rejected (UJI-20)
-            $this->postJson('/api/v2/bookings', [
+            $this->withToken($token1)->postJson('/api/v2/bookings', [
                 'id_lokasi' => 'LOC_BXC',
                 'id_user' => $user1Id,
                 'plat_nomor' => 'B 9999 OTH',
@@ -105,30 +134,59 @@ class MobileApiTest extends TestCase
                 'jenis_kendaraan' => 'mobil',
             ])->assertStatus(409);
 
-            // 6. Active Ticket + QRIS Charge + Sandbox Confirm
-            $this->getJson("/api/v2/users/{$user1Id}/active-ticket")
+            // 6. Active Ticket + QRIS Charge + Cross-User Protection + Sandbox Confirm
+            $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/active-ticket")
                 ->assertStatus(200)
                 ->assertJsonPath('data.active_ticket.id_parkir', $bookingId)
                 ->assertJsonPath('data.active_ticket.status_parkir', 'booked');
 
-            $qrisResp = $this->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris")
+            // User 2 tidak boleh membuat QRIS untuk tiket milik User 1 (403)
+            $this->withToken($token2)->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris")->assertStatus(403);
+
+            $qrisResp = $this->withToken($token1)->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris")
                 ->assertStatus(200)
                 ->assertJsonPath('success', true)
-                ->assertJsonPath('already_paid', false);
+                ->assertJsonPath('already_paid', false)
+                ->assertJsonPath('allow_sandbox_fallback', false);
             $this->assertNotEmpty($qrisResp->json('data.qr_string'));
 
-            $this->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris/check", [
-                'order_id' => $qrisResp->json('data.order_id'),
-                'amount' => $qrisResp->json('data.gross_amount'),
+            $orderId = $qrisResp->json('data.order_id');
+            $grossAmount = (int)$qrisResp->json('data.gross_amount');
+
+            // Sandbox simulate must be rejected by default (403) & forged webhook signature rejected (403)
+            $this->withToken($token1)->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris/check", [
+                'order_id' => $orderId,
+                'amount' => $grossAmount,
+                'simulate' => true,
+            ])->assertStatus(403);
+
+            $this->postJson('/api/v2/payment/midtrans-callback', [
+                'order_id' => $orderId,
+                'status_code' => '200',
+                'gross_amount' => (string)$grossAmount,
+                'transaction_status' => 'settlement',
+                'signature_key' => 'forged-signature',
+            ])->assertStatus(403);
+
+            // Enable sandbox fallback explicitly for test confirmation + verify anti-double-count idempotency
+            config(['midtrans.allow_sandbox_fallback' => true]);
+            $this->withToken($token1)->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris/check", [
+                'order_id' => $orderId,
+                'amount' => $grossAmount,
                 'simulate' => true,
             ])->assertStatus(200)->assertJsonPath('paid', true);
 
+            $dup = app(\App\Services\ParkingService::class)->markQrisPaid('LOC_BXC', $bookingId, $grossAmount, $orderId);
+            $this->assertTrue($dup['duplicate'] ?? false);
+            $this->assertSame($grossAmount, (int)($dup['data']['nominal_bayar_qris'] ?? 0));
+            config(['midtrans.allow_sandbox_fallback' => false]);
+
             // 7. Cancel booking cleanly
-            $this->postJson("/api/v2/bookings/LOC_BXC/{$bookingId}/cancel", [
+            $this->withToken($token1)->postJson("/api/v2/bookings/LOC_BXC/{$bookingId}/cancel", [
                 'id_user' => $user1Id,
             ])->assertStatus(200)->assertJsonPath('success', true);
 
-            $this->getJson("/api/v2/users/{$user1Id}/active-ticket")
+            $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/active-ticket")
                 ->assertStatus(200)
                 ->assertJsonPath('data.active_ticket', null);
 

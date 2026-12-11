@@ -211,7 +211,7 @@ class MasterDataService
                 'id_zona' => $idZona,
                 'kode_slot' => "{$prefix}-" . sprintf('%02d', $i),
                 'posisi_grid' => $i,
-                'urutan_jarak' => $i,
+                'urutan_jarak' => ParkingService::computeGridDistanceRank($i),
                 'status_lampu' => 'hijau',
                 'plat_nomor_terisi' => '',
                 'status_aktif' => true,

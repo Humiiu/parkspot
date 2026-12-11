@@ -1,7 +1,7 @@
 {
   "rules": {
-    ".read": true,
-    ".write": true,
+    ".read": false,
+    ".write": false,
     "master_user": {
       ".indexOn": ["email", "username", "role", "assigned_id_lokasi", "kartu_uid_nfc"]
     },
@@ -17,6 +17,7 @@
     },
     "master_slot_parkir": {
       "$id_lokasi": {
+        ".read": true,
         ".indexOn": ["id_zona", "status_lampu", "posisi_grid", "urutan_jarak", "plat_nomor_terisi"]
       }
     },

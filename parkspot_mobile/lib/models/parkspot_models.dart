@@ -351,6 +351,7 @@ class QrisChargeData {
   final String? qrUrl;
   final String expiryTime;
   final bool midtransLive;
+  final bool allowSandboxFallback;
 
   const QrisChargeData({
     required this.orderId,
@@ -359,9 +360,14 @@ class QrisChargeData {
     this.qrUrl,
     required this.expiryTime,
     required this.midtransLive,
+    this.allowSandboxFallback = false,
   });
 
-  factory QrisChargeData.fromJson(Map<String, dynamic> json, bool live) =>
+  factory QrisChargeData.fromJson(
+    Map<String, dynamic> json,
+    bool live, {
+    bool allowSandboxFallback = false,
+  }) =>
       QrisChargeData(
         orderId: (json['order_id'] ?? '').toString(),
         grossAmount: _asInt(json['gross_amount'], 0),
@@ -369,6 +375,7 @@ class QrisChargeData {
         qrUrl: json['qr_url']?.toString(),
         expiryTime: (json['expiry_time'] ?? '').toString(),
         midtransLive: live,
+        allowSandboxFallback: allowSandboxFallback,
       );
 }
 

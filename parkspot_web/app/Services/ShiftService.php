@@ -109,8 +109,8 @@ class ShiftService
             if ($alasan === '' || strlen($alasan) < 5) {
                 return ['success' => false, 'status' => 422, 'message' => 'Emergency reason is required (minimum 5 characters).'];
             }
-            $storedHash = $user['password_hash'] ?? '';
-            $validPass = ($storedHash !== '' && Hash::check((string)$password, $storedHash)) || ((string)$password === $storedHash);
+            $storedHash = (string)($user['password_hash'] ?? '');
+            $validPass = $storedHash !== '' && Hash::check((string)$password, $storedHash);
             if (!$validPass) {
                 return ['success' => false, 'status' => 401, 'message' => 'Incorrect staff password.'];
             }
@@ -196,8 +196,8 @@ class ShiftService
                 return ['success' => false, 'status' => 401, 'message' => 'NFC card does not match for shift closing verification.'];
             }
         } elseif ($metode === 'password_darurat') {
-            $storedHash = $user['password_hash'] ?? '';
-            $validPass = ($storedHash !== '' && Hash::check((string)$password, $storedHash)) || ((string)$password === $storedHash);
+            $storedHash = (string)($user['password_hash'] ?? '');
+            $validPass = $storedHash !== '' && Hash::check((string)$password, $storedHash);
             if (!$validPass) {
                 return ['success' => false, 'status' => 401, 'message' => 'Incorrect verification password.'];
             }

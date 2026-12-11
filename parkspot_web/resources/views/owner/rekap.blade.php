@@ -19,7 +19,8 @@
 
         <div class="flex flex-wrap items-center gap-2.5">
             <form method="GET" action="{{ route('owner.rekap') }}" class="flex flex-wrap items-center gap-2">
-                <select name="lokasi" onchange="this.form.submit()" class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
+                <label for="owner-rekap-lokasi" class="sr-only">Filter by location</label>
+                <select id="owner-rekap-lokasi" name="lokasi" aria-label="Filter by location" onchange="this.form.submit()" class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
                     <option value="ALL" {{ $report['filter_lokasi'] === 'ALL' ? 'selected' : '' }}>All Locations</option>
                     @foreach($report['locations'] as $lid => $loc)
                         @if(is_array($loc))
@@ -29,10 +30,12 @@
                         @endif
                     @endforeach
                 </select>
-                <input type="date" name="tanggal_mulai" value="{{ $report['filter_tanggal_mulai'] ?? '' }}" title="Start date"
+                <label for="owner-start-date" class="sr-only">Start date</label>
+                <input id="owner-start-date" type="date" name="tanggal_mulai" aria-label="Start date" value="{{ $report['filter_tanggal_mulai'] ?? '' }}" title="Start date"
                        class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
-                <span class="text-xs text-[#71717A]">to</span>
-                <input type="date" name="tanggal_selesai" value="{{ $report['filter_tanggal_selesai'] ?? '' }}" title="End date"
+                <span class="text-xs text-[#52525B]" aria-hidden="true">to</span>
+                <label for="owner-end-date" class="sr-only">End date</label>
+                <input id="owner-end-date" type="date" name="tanggal_selesai" aria-label="End date" value="{{ $report['filter_tanggal_selesai'] ?? '' }}" title="End date"
                        class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
                 <button type="submit" class="h-10 px-3.5 rounded-lg border border-[#D4D4D8] bg-white hover:bg-[#FAFAF9] text-xs font-semibold text-[#18181B] cursor-pointer">
                     Apply
@@ -82,11 +85,11 @@
         </div>
 
         <div class="rounded-xl border p-5 {{ $report['kpi']['total_anomali'] > 0 ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-white border-[#E4E4E7]' }}">
-            <div class="text-xs font-medium {{ $report['kpi']['total_anomali'] > 0 ? 'text-[#991B1B]' : 'text-[#71717A]' }}">Shift &amp; Cash Alerts</div>
-            <div class="font-mono text-2xl font-bold mt-1 {{ $report['kpi']['total_anomali'] > 0 ? 'text-[#DC2626]' : 'text-[#15803D]' }}">
+            <div class="text-xs font-medium {{ $report['kpi']['total_anomali'] > 0 ? 'text-[#991B1B]' : 'text-[#52525B]' }}">Shift &amp; Cash Alerts</div>
+            <div class="font-mono text-2xl font-bold mt-1 {{ $report['kpi']['total_anomali'] > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]' }}">
                 {{ $report['kpi']['total_anomali'] }} {{ $report['kpi']['total_anomali'] === 1 ? 'Flag' : 'Flags' }}
             </div>
-            <div class="text-xs mt-1 {{ $report['kpi']['total_anomali'] > 0 ? 'text-[#B91C1C]' : 'text-[#71717A]' }}">
+            <div class="text-xs mt-1 {{ $report['kpi']['total_anomali'] > 0 ? 'text-[#991B1B]' : 'text-[#52525B]' }}">
                 Cash variance / emergency / force close
             </div>
         </div>
@@ -164,7 +167,7 @@
                         <tr class="{{ !empty($s['is_flagged']) ? 'bg-[#FEF2F2]' : '' }}">
                             <td class="px-5 py-3.5">
                                 <div class="font-semibold text-[#18181B]">{{ $s['nama_petugas'] }}</div>
-                                <div class="text-xs text-[#71717A]">{{ $s['nama_lokasi'] }} · <span class="font-mono">{{ $s['id_shift'] }}</span></div>
+                                <div class="text-xs text-[#52525B]">{{ $s['nama_lokasi'] }} · <span class="font-mono">{{ $s['id_shift'] }}</span></div>
                             </td>
                             <td class="px-4 py-3.5 text-xs text-[#52525B]">
                                 <div>In: <strong>{{ $fmtMethod($s['metode_absen_buka'] ?? null) }}</strong></div>
@@ -172,7 +175,7 @@
                             </td>
                             <td class="px-4 py-3.5 text-right font-mono text-xs font-semibold">Rp {{ number_format((int)($s['total_tunai_sistem'] ?? 0), 0, ',', '.') }}</td>
                             <td class="px-4 py-3.5 text-right font-mono text-xs font-semibold">Rp {{ number_format((int)($s['uang_fisik_setor'] ?? 0), 0, ',', '.') }}</td>
-                            <td class="px-4 py-3.5 text-right font-mono text-xs font-bold {{ $selisih !== 0 ? 'text-[#DC2626]' : 'text-[#15803D]' }}">
+                            <td class="px-4 py-3.5 text-right font-mono text-xs font-bold {{ $selisih !== 0 ? 'text-[#B91C1C]' : 'text-[#15803D]' }}">
                                 @if($selisih === 0)
                                     Rp 0 (Balanced)
                                 @else

@@ -59,8 +59,13 @@
             @endforeach
         </div>
 
-        <div class="h-12 rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex items-center justify-center text-xs font-medium text-[#71717A]">
-            Driving Lane — {{ $zones[$activeZonaId]['nama_zona'] ?? 'Active Zone' }}
+        <div class="h-12 px-4 rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] flex items-center justify-between text-xs font-medium text-[#71717A]">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#EEF2F6] text-[#1B365D] font-semibold">
+                <span>Gate / Lobby</span>
+                <span aria-hidden="true">→</span>
+            </span>
+            <span class="truncate px-2">Driving Lane — {{ $zones[$activeZonaId]['nama_zona'] ?? 'Active Zone' }}</span>
+            <span class="hidden sm:inline-block text-[11px] text-[#A1A1AA]">Nearest first</span>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

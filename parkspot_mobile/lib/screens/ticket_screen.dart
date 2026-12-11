@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../models/parkspot_models.dart';
 import '../services/api_service.dart';
-import '../services/firebase_service.dart';
 import '../theme/app_theme.dart';
 
 class TicketScreen extends StatefulWidget {
@@ -25,7 +24,6 @@ class TicketScreen extends StatefulWidget {
 
 class _TicketScreenState extends State<TicketScreen> {
   final ApiService _api = ApiService();
-  final FlutterFirebaseService _fb = FlutterFirebaseService();
 
   bool _loading = true;
   bool _busy = false;
@@ -33,21 +31,19 @@ class _TicketScreenState extends State<TicketScreen> {
 
   ActiveTicket? _ticket;
   List<ActiveTicket> _recent = [];
-  String? _lastStreamSignature;
-  Stream<Map<String, dynamic>?>? _ticketStream;
-  String? _ticketStreamKey;
+  Timer? _liveSyncTimer;
 
-  void _ensureTicketStream(ActiveTicket? active) {
+  void _syncLivePolling(ActiveTicket? active) {
     if (active == null) {
-      _ticketStream = null;
-      _ticketStreamKey = null;
+      _liveSyncTimer?.cancel();
+      _liveSyncTimer = null;
       return;
     }
-    final key = '${active.idLokasi}/${active.idParkir}';
-    if (_ticketStreamKey != key || _ticketStream == null) {
-      _ticketStreamKey = key;
-      _ticketStream = _fb.streamTicket(active.idLokasi, active.idParkir);
-    }
+    _liveSyncTimer ??= Timer.periodic(const Duration(seconds: 4), (_) {
+      if (mounted && !_busy && _ticket != null) {
+        _loadTicket(silent: true);
+      }
+    });
   }
 
   @override
@@ -59,10 +55,7 @@ class _TicketScreenState extends State<TicketScreen> {
       final active = cached['active_ticket'] as ActiveTicket?;
       _ticket = active;
       _recent = (cached['recent_tickets'] as List<ActiveTicket>?) ?? [];
-      _lastStreamSignature = active != null
-          ? '${active.statusParkir}|${active.idSlot}|${active.statusBayar}|${active.nominalBayarQris}|${active.relocatedFrom}'
-          : null;
-      _ensureTicketStream(active);
+      _syncLivePolling(active);
       _loading = false;
       _loadTicket(silent: true);
     } else {
@@ -72,6 +65,7 @@ class _TicketScreenState extends State<TicketScreen> {
 
   @override
   void dispose() {
+    _liveSyncTimer?.cancel();
     widget.refreshSignal?.removeListener(_onSilentRefresh);
     super.dispose();
   }
@@ -94,12 +88,7 @@ class _TicketScreenState extends State<TicketScreen> {
       setState(() {
         _ticket = active;
         _recent = (data['recent_tickets'] as List<ActiveTicket>?) ?? [];
-        if (active != null) {
-          _lastStreamSignature = '${active.statusParkir}|${active.idSlot}|${active.statusBayar}|${active.nominalBayarQris}|${active.relocatedFrom}';
-        } else {
-          _lastStreamSignature = null;
-        }
-        _ensureTicketStream(active);
+        _syncLivePolling(active);
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -218,24 +207,7 @@ class _TicketScreenState extends State<TicketScreen> {
           if (_ticket == null)
             _buildEmptyState()
           else
-            // Real-time Firebase listener: otomatis reload argo & status saat Petugas klik Gate In / Relokasi / Gate Out!
-            StreamBuilder<Map<String, dynamic>?>(
-              stream: _ticketStream,
-              builder: (context, snapshot) {
-                final live = snapshot.data;
-                if (live != null) {
-                  final sig =
-                      '${live['status_parkir'] ?? ''}|${live['id_slot'] ?? ''}|${live['status_bayar'] ?? ''}|${live['nominal_bayar_qris'] ?? 0}|${live['relocated_from'] ?? ''}';
-                  if (_lastStreamSignature != null && sig != _lastStreamSignature) {
-                    _lastStreamSignature = sig;
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) _loadTicket(silent: true);
-                    });
-                  }
-                }
-                return _buildActiveTicketCard(_ticket!);
-              },
-            ),
+            _buildActiveTicketCard(_ticket!),
 
           if (_recent.isNotEmpty) ...[
             const SizedBox(height: 24),
@@ -877,14 +849,16 @@ class _QrisPaymentSheetState extends State<_QrisPaymentSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            TextButton(
-              onPressed: _checking ? null : () => _check(simulate: true),
-              child: const Text(
-                'Confirm Payment (Sandbox Fallback)',
-                style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w600),
+            if (_charge.allowSandboxFallback) ...[
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: _checking ? null : () => _check(simulate: true),
+                child: const Text(
+                  'Confirm Payment (Sandbox Fallback)',
+                  style: TextStyle(fontSize: 12, color: AppColors.inkMuted, fontWeight: FontWeight.w600),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

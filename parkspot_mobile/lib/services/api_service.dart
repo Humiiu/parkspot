@@ -50,6 +50,15 @@ class ApiService {
         'Content-Type': 'application/json',
       };
 
+  Future<Map<String, String>> _authHeaders() async {
+    final token = await _session.getToken();
+    if (token == null || token.isEmpty) return _headers;
+    return {
+      ..._headers,
+      'Authorization': 'Bearer $token',
+    };
+  }
+
   Map<String, dynamic> _decode(http.Response res) {
     Map<String, dynamic> body;
     try {
@@ -75,7 +84,8 @@ class ApiService {
   Future<Map<String, dynamic>> _get(String path, [Map<String, String>? query]) async {
     try {
       final uri = await _uri(path, query);
-      final res = await _client.get(uri, headers: _headers).timeout(_timeout);
+      final headers = await _authHeaders();
+      final res = await _client.get(uri, headers: headers).timeout(_timeout);
       return _decode(res);
     } on ApiException {
       rethrow;
@@ -89,8 +99,9 @@ class ApiService {
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> payload) async {
     try {
       final uri = await _uri(path);
+      final headers = await _authHeaders();
       final res = await _client
-          .post(uri, headers: _headers, body: jsonEncode(payload))
+          .post(uri, headers: headers, body: jsonEncode(payload))
           .timeout(_timeout);
       return _decode(res);
     } on ApiException {
@@ -126,7 +137,7 @@ class ApiService {
       'password': password,
     });
     final user = MemberUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
-    await _session.saveUser(user);
+    await _session.saveUser(user, token: res['token']?.toString());
     return user;
   }
 
@@ -143,7 +154,7 @@ class ApiService {
       'password': password,
     });
     final user = MemberUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
-    await _session.saveUser(user);
+    await _session.saveUser(user, token: res['token']?.toString());
     return user;
   }
 
@@ -271,6 +282,7 @@ class ApiService {
     return QrisChargeData.fromJson(
       Map<String, dynamic>.from((res['data'] as Map?) ?? {}),
       res['midtrans_live'] == true,
+      allowSandboxFallback: res['allow_sandbox_fallback'] == true,
     );
   }
 

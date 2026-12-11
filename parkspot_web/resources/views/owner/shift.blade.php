@@ -18,7 +18,8 @@
 
         <div class="flex flex-wrap items-center gap-3">
             <form method="GET" action="{{ route('owner.shift') }}" class="flex items-center gap-2">
-                <select name="lokasi" onchange="this.form.submit()" class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
+                <label for="owner-shift-lokasi" class="sr-only">Filter by location</label>
+                <select id="owner-shift-lokasi" name="lokasi" aria-label="Filter by location" onchange="this.form.submit()" class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
                     <option value="ALL" {{ $filterLokasi === 'ALL' ? 'selected' : '' }}>All Locations</option>
                     @foreach($locations as $lid => $loc)
                         @if(is_array($loc))

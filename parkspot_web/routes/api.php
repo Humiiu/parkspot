@@ -16,15 +16,19 @@ Route::prefix('v2')->group(function () {
 
     Route::get('/locations', [MobileApiController::class, 'getLocations']);
     Route::get('/locations/{idLokasi}/slots', [MobileApiController::class, 'getLocationSlots']);
-    Route::post('/bookings', [MobileApiController::class, 'createBooking']);
-    Route::post('/bookings/{idLokasi}/{idParkir}/cancel', [MobileApiController::class, 'cancelBooking']);
 
-    Route::get('/users/{idUser}/active-ticket', [MobileApiController::class, 'getActiveTicket']);
-    Route::post('/tickets/{idLokasi}/{idParkir}/qris', [MobileApiController::class, 'createTicketQris']);
-    Route::post('/tickets/{idLokasi}/{idParkir}/qris/check', [MobileApiController::class, 'checkTicketQris']);
+    // Endpoint privat Member: wajib Bearer token dari /auth/login atau /auth/register
+    Route::middleware('parkspot.api')->group(function () {
+        Route::post('/bookings', [MobileApiController::class, 'createBooking']);
+        Route::post('/bookings/{idLokasi}/{idParkir}/cancel', [MobileApiController::class, 'cancelBooking']);
 
-    Route::get('/users/{idUser}/vehicles', [MobileApiController::class, 'getUserVehicles']);
-    Route::post('/vehicles', [MobileApiController::class, 'addOrJoinVehicle']);
+        Route::get('/users/{idUser}/active-ticket', [MobileApiController::class, 'getActiveTicket']);
+        Route::post('/tickets/{idLokasi}/{idParkir}/qris', [MobileApiController::class, 'createTicketQris']);
+        Route::post('/tickets/{idLokasi}/{idParkir}/qris/check', [MobileApiController::class, 'checkTicketQris']);
+
+        Route::get('/users/{idUser}/vehicles', [MobileApiController::class, 'getUserVehicles']);
+        Route::post('/vehicles', [MobileApiController::class, 'addOrJoinVehicle']);
+    });
 
     Route::post('/nfc/tap', [MobileApiController::class, 'nfcBridgeTap']);
     Route::get('/nfc/latest', [MobileApiController::class, 'nfcBridgeLatest']);

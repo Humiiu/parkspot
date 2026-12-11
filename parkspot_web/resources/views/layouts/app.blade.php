@@ -43,7 +43,7 @@
     <header id="parkspot-header" class="parkspot-topbar h-16 w-full bg-white border-b border-[#E4E4E7] px-6 lg:px-10 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-8 lg:gap-10 h-full">
             <a href="{{ $role === 'admin' ? route('admin.denah') : ($role === 'owner' ? route('owner.rekap') : route('pos.gate_in')) }}" class="flex items-center gap-3 shrink-0">
-                <img src="{{ asset('images/logos/parkspot_pin_mark.svg') }}" alt="ParkSpot" class="w-8 h-9 object-contain">
+                <img src="{{ asset('images/logos/parkspot_pin_mark.svg') }}" alt="" aria-hidden="true" class="w-8 h-9 object-contain">
                 <span class="text-xl font-bold tracking-tight">
                     <span class="text-[#1B365D]">Park</span><span class="text-[#2E5A88]">Spot</span>
                 </span>

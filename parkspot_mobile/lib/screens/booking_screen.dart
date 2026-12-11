@@ -510,15 +510,35 @@ class _BookingScreenState extends State<BookingScreen> {
                                     const SizedBox(height: 10),
                                     Container(
                                       width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       decoration: BoxDecoration(
                                         color: AppColors.fill,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: const Text(
-                                        'Driving lane',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.brandSoft,
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: const Text(
+                                              'Gate / Lobby →',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.brand,
+                                              ),
+                                            ),
+                                          ),
+                                          const Text(
+                                            'Driving lane',
+                                            style: TextStyle(fontSize: 11, color: AppColors.inkMuted),
+                                          ),
+                                          const SizedBox(width: 24),
+                                        ],
                                       ),
                                     ),
                                     const SizedBox(height: 10),

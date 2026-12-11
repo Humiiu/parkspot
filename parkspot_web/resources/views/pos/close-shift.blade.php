@@ -99,7 +99,7 @@
                     </div>
                 </div>
 
-                <p class="text-xs text-[#71717A]">Once locked, the shift report cannot be modified.</p>
+                <p class="text-xs text-[#52525B]">Once locked, the shift report cannot be modified.</p>
 
                 <button type="submit"
                         class="w-full h-12 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-[15px] cursor-pointer">

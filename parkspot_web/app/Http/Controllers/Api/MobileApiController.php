@@ -145,12 +145,13 @@ class MobileApiController extends Controller
                 $status = 'oranye';
             }
             // Privasi Member: jangan kirim pelat nomor atau flag overstay pengunjung lain
+            $posisiGrid = (int)($s['posisi_grid'] ?? 1);
             $sanitizedSlots[] = [
                 'id_slot' => $sid,
                 'id_zona' => $s['id_zona'] ?? '',
                 'kode_slot' => $s['kode_slot'] ?? $sid,
-                'posisi_grid' => (int)($s['posisi_grid'] ?? 1),
-                'urutan_jarak' => (int)($s['urutan_jarak'] ?? 1),
+                'posisi_grid' => $posisiGrid,
+                'urutan_jarak' => ParkingService::computeGridDistanceRank($posisiGrid),
                 'status_lampu' => $status,
             ];
         }
@@ -320,6 +321,11 @@ class MobileApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Ticket not found.'], 404);
         }
 
+        $authUid = (string)($request->attributes->get('parkspot_api_user')['id_user'] ?? '');
+        if ($authUid !== '' && ($trx['id_user'] ?? '') !== $authUid) {
+            return response()->json(['success' => false, 'message' => 'Forbidden: this ticket does not belong to your account.'], 403);
+        }
+
         $status = $trx['status_parkir'] ?? '';
         if (!in_array($status, ['booked', 'parkir'], true)) {
             return response()->json(['success' => false, 'message' => 'This ticket is no longer active.'], 422);
@@ -357,6 +363,7 @@ class MobileApiController extends Controller
             'success' => true,
             'already_paid' => false,
             'midtrans_live' => (bool)($charge['success'] ?? false),
+            'allow_sandbox_fallback' => (bool)config('midtrans.allow_sandbox_fallback', false),
             'data' => [
                 'order_id' => $charge['order_id'] ?? $orderId,
                 'gross_amount' => $amountDue,
@@ -378,6 +385,11 @@ class MobileApiController extends Controller
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
         if (!is_array($trx)) {
             return response()->json(['success' => false, 'message' => 'Ticket not found.'], 404);
+        }
+
+        $authUid = (string)($request->attributes->get('parkspot_api_user')['id_user'] ?? '');
+        if ($authUid !== '' && ($trx['id_user'] ?? '') !== $authUid) {
+            return response()->json(['success' => false, 'message' => 'Forbidden: this ticket does not belong to your account.'], 403);
         }
 
         $status = $trx['status_parkir'] ?? '';
@@ -405,13 +417,20 @@ class MobileApiController extends Controller
         }
 
         if (!empty($validated['simulate'])) {
+            if (!config('midtrans.allow_sandbox_fallback', false)) {
+                return response()->json([
+                    'success' => false,
+                    'paid' => false,
+                    'message' => 'Sandbox payment fallback is disabled.',
+                ], 403);
+            }
             $isPaid = true;
         } elseif (!empty($validated['order_id'])) {
             $check = $this->midtrans->checkStatus($validated['order_id']);
             $txStatus = $check['data']['transaction_status'] ?? '';
             if (!empty($check['success']) && in_array($txStatus, ['settlement', 'capture'], true)) {
                 $isPaid = true;
-                $paidAmount = (int)($check['data']['gross_amount'] ?? $paidAmount);
+                $paidAmount = (int)round((float)($check['data']['gross_amount'] ?? $paidAmount));
             }
         }
 
@@ -423,7 +442,7 @@ class MobileApiController extends Controller
             ]);
         }
 
-        $res = $this->parking->markQrisPaid($idLokasi, $idParkir, $paidAmount);
+        $res = $this->parking->markQrisPaid($idLokasi, $idParkir, $paidAmount, $validated['order_id'] ?? null);
         return response()->json([
             'success' => true,
             'paid' => true,
@@ -569,8 +588,26 @@ class MobileApiController extends Controller
     public function midtransCallback(Request $request): JsonResponse
     {
         $orderId = (string)$request->input('order_id', '');
+        $statusCode = (string)$request->input('status_code', '');
+        $grossAmountRaw = (string)$request->input('gross_amount', '');
+        $signatureKey = (string)$request->input('signature_key', '');
         $status = (string)$request->input('transaction_status', '');
-        $gross = (int)$request->input('gross_amount', 0);
+
+        if (
+            empty(config('midtrans.server_key')) ||
+            $orderId === '' ||
+            $statusCode === '' ||
+            $grossAmountRaw === '' ||
+            $signatureKey === '' ||
+            !$this->midtrans->verifySignature($orderId, $statusCode, $grossAmountRaw, $signatureKey)
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid Midtrans webhook signature.',
+            ], 403);
+        }
+
+        $gross = (int)round((float)$grossAmountRaw);
 
         if (in_array($status, ['settlement', 'capture'], true) && preg_match('/^(TRX-[A-Z0-9-]+|BKG-[A-Z0-9-]+)/', $orderId, $m)) {
             $idParkir = $m[1];
@@ -578,7 +615,7 @@ class MobileApiController extends Controller
             foreach ($locations as $locId) {
                 $trx = $this->firebase->get("trx_parkir/{$locId}/{$idParkir}");
                 if (is_array($trx)) {
-                    $this->parking->markQrisPaid($locId, $idParkir, $gross);
+                    $this->parking->markQrisPaid($locId, $idParkir, $gross, $orderId);
                     break;
                 }
             }

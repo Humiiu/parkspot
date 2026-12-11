@@ -158,13 +158,23 @@ class ParkSpotWebSmokeTest extends TestCase
             $this->get($guestBase . '?t=salah_token')->assertStatus(403);
             $this->get($guestBase . '?t=' . $token)->assertStatus(200)->assertSee('B 9191 TST');
             $this->get($guestBase . '/denah?t=' . $token)->assertStatus(200)->assertSee('B 9191 TST');
-            $this->get($guestBase . '/qris?t=' . $token)->assertStatus(200)->assertSee('Confirm Payment (Sandbox Fallback)');
+            $this->get($guestBase . '/qris?t=' . $token)
+                ->assertStatus(200)
+                ->assertSee('PARKSPOT QRIS')
+                ->assertDontSee('Confirm Payment (Sandbox Fallback)');
+            $this->post($guestBase . '/qris/simulate?t=' . $token)->assertStatus(403);
 
             $pdfKarcis = $this->get("/receipt/entry/LOC_BXC/{$idParkir}/pdf?t={$token}");
             $pdfKarcis->assertStatus(200);
             $this->assertStringContainsString('application/pdf', (string)$pdfKarcis->headers->get('content-type'));
 
-            // 8. Proses Gate Out tunai (UJI-06) + cek UJI-11 (karcis selesai ditolak di Guest)
+            // 8. Uji anti-fraud Gate Out: sisa tagihan > 0 tidak boleh ditandai QRIS manual oleh petugas
+            $this->post(route('pos.gate_out.post'), [
+                'query' => $idParkir,
+                'metode_bayar' => 'qris',
+            ])->assertSessionHas('error');
+
+            // Proses Gate Out tunai (UJI-06) + cek UJI-11 (karcis selesai ditolak di Guest)
             $this->post(route('pos.gate_out.post'), [
                 'query' => $idParkir,
                 'metode_bayar' => 'tunai',

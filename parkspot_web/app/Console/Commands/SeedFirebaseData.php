@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\FirebaseService;
+use App\Services\ParkingService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -169,7 +170,7 @@ class SeedFirebaseData extends Command
                         'id_zona' => $zonaId,
                         'kode_slot' => sprintf('%s-%02d', $prefix, $i),
                         'posisi_grid' => $i,
-                        'urutan_jarak' => $i,
+                        'urutan_jarak' => ParkingService::computeGridDistanceRank($i),
                         'status_lampu' => 'hijau',
                         'plat_nomor_terisi' => '',
                         'status_aktif' => true,

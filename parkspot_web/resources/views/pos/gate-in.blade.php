@@ -31,9 +31,46 @@
             </div>
         </div>
 
+        @php
+            $carAvail = (int)($capacity['mobil']['available'] ?? 0);
+            $carTotal = (int)($capacity['mobil']['total'] ?? 0);
+            $carFull = (bool)($capacity['mobil']['full'] ?? false);
+            $motorAvail = (int)($capacity['motor']['available'] ?? 0);
+            $motorTotal = (int)($capacity['motor']['total'] ?? 0);
+            $motorFull = (bool)($capacity['motor']['full'] ?? false);
+            $allFull = (bool)($capacity['all_full'] ?? false);
+            $selectedVehicleType = old('jenis_kendaraan', 'mobil');
+        @endphp
+
         <form method="POST" action="{{ route('pos.gate_in.post') }}" class="space-y-4">
             @csrf
-            <h1 class="text-lg font-bold text-[#18181B]">Vehicle Check-In</h1>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h1 class="text-lg font-bold text-[#18181B]">Vehicle Check-In</h1>
+                <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border {{ $carFull ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]' : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]' }}">
+                        <span class="w-1.5 h-1.5 rounded-full {{ $carFull ? 'bg-[#DC2626]' : 'bg-[#16A34A]' }}"></span>
+                        Car: {{ $carFull ? 'FULL' : "{$carAvail}/{$carTotal} free" }}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border {{ $motorFull ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]' : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]' }}">
+                        <span class="w-1.5 h-1.5 rounded-full {{ $motorFull ? 'bg-[#DC2626]' : 'bg-[#16A34A]' }}"></span>
+                        Motorcycle: {{ $motorFull ? 'FULL' : "{$motorAvail}/{$motorTotal} free" }}
+                    </span>
+                </div>
+            </div>
+
+            <div id="full-capacity-alert"
+                 class="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B] {{ ($allFull || ($selectedVehicleType === 'mobil' && $carFull) || ($selectedVehicleType === 'motor' && $motorFull)) ? '' : 'hidden' }}">
+                <strong class="font-bold">Parking Full:</strong>
+                <span id="full-capacity-text">
+                    @if($allFull)
+                        All car and motorcycle slots are currently occupied. New guest check-ins are blocked; only existing Member Booking QR arrivals can be checked in.
+                    @elseif($selectedVehicleType === 'motor' && $motorFull)
+                        Motorcycle slots are full (0/{{ $motorTotal }}). New motorcycle guest check-ins are blocked until a slot opens.
+                    @else
+                        Car slots are full (0/{{ $carTotal }}). New car guest check-ins are blocked until a slot opens.
+                    @endif
+                </span>
+            </div>
 
             <div class="flex flex-col sm:flex-row gap-3">
                 <input id="input-plat-in" type="text" name="plat_or_qr" value="{{ old('plat_or_qr') }}" required autofocus
@@ -47,15 +84,17 @@
 
             <div class="flex items-center gap-3">
                 <label class="cursor-pointer">
-                    <input type="radio" name="jenis_kendaraan" value="mobil" checked class="peer sr-only">
-                    <span class="inline-flex items-center gap-2 h-11 px-6 rounded-lg border-[1.5px] border-[#D4D4D8] text-sm font-medium text-[#52525B] peer-checked:bg-[#EEF2F6] peer-checked:border-[#1B365D] peer-checked:text-[#1B365D] peer-checked:font-bold">
-                        Car
+                    <input type="radio" name="jenis_kendaraan" value="mobil" {{ $selectedVehicleType !== 'motor' ? 'checked' : '' }} onchange="updateCapacityBanner('mobil')" class="peer sr-only">
+                    <span class="inline-flex items-center gap-2 h-11 px-5 rounded-lg border-[1.5px] border-[#D4D4D8] text-sm font-medium text-[#52525B] peer-checked:bg-[#EEF2F6] peer-checked:border-[#1B365D] peer-checked:text-[#1B365D] peer-checked:font-bold">
+                        <span>Car</span>
+                        <span class="font-mono text-xs {{ $carFull ? 'text-[#B91C1C]' : 'text-[#15803D]' }}">{{ $carFull ? 'FULL' : "{$carAvail} free" }}</span>
                     </span>
                 </label>
                 <label class="cursor-pointer">
-                    <input type="radio" name="jenis_kendaraan" value="motor" class="peer sr-only">
-                    <span class="inline-flex items-center gap-2 h-11 px-6 rounded-lg border-[1.5px] border-[#D4D4D8] text-sm font-medium text-[#52525B] peer-checked:bg-[#EEF2F6] peer-checked:border-[#1B365D] peer-checked:text-[#1B365D] peer-checked:font-bold">
-                        Motorcycle
+                    <input type="radio" name="jenis_kendaraan" value="motor" {{ $selectedVehicleType === 'motor' ? 'checked' : '' }} onchange="updateCapacityBanner('motor')" class="peer sr-only">
+                    <span class="inline-flex items-center gap-2 h-11 px-5 rounded-lg border-[1.5px] border-[#D4D4D8] text-sm font-medium text-[#52525B] peer-checked:bg-[#EEF2F6] peer-checked:border-[#1B365D] peer-checked:text-[#1B365D] peer-checked:font-bold">
+                        <span>Motorcycle</span>
+                        <span class="font-mono text-xs {{ $motorFull ? 'text-[#B91C1C]' : 'text-[#15803D]' }}">{{ $motorFull ? 'FULL' : "{$motorAvail} free" }}</span>
                     </span>
                 </label>
             </div>
@@ -198,6 +237,29 @@
         el.value = '';
         el.placeholder = 'Scan Booking QR (BKG-...) or plate';
         el.focus();
+    }
+
+    function updateCapacityBanner(type) {
+        const alertBox = document.getElementById('full-capacity-alert');
+        const alertText = document.getElementById('full-capacity-text');
+        if (!alertBox || !alertText) return;
+
+        const carFull = {{ $carFull ? 'true' : 'false' }};
+        const motorFull = {{ $motorFull ? 'true' : 'false' }};
+        const allFull = {{ $allFull ? 'true' : 'false' }};
+
+        if (allFull) {
+            alertBox.classList.remove('hidden');
+            alertText.textContent = 'All car and motorcycle slots are currently occupied. New guest check-ins are blocked; only existing Member Booking QR arrivals can be checked in.';
+        } else if (type === 'motor' && motorFull) {
+            alertBox.classList.remove('hidden');
+            alertText.textContent = 'Motorcycle slots are full (0/{{ $motorTotal }}). New motorcycle guest check-ins are blocked until a slot opens.';
+        } else if (type === 'mobil' && carFull) {
+            alertBox.classList.remove('hidden');
+            alertText.textContent = 'Car slots are full (0/{{ $carTotal }}). New car guest check-ins are blocked until a slot opens.';
+        } else {
+            alertBox.classList.add('hidden');
+        }
     }
 </script>
 @endpush

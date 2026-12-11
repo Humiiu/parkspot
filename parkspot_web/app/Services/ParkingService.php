@@ -131,7 +131,71 @@ class ParkingService
     }
 
     /**
-     * Rumus Resmi Slot Terdekat: skor = (prioritas_jarak_lobby * 100) + urutan_jarak.
+     * Algoritma jarak fisik grid 2x6 dari titik Gate / Lobby di sisi kiri Driving Lane:
+     * Baris atas (1..6): A01..A06, Baris bawah (7..12): A07..A12.
+     * Jarak dihitung per kolom terdekat dulu (Manhattan):
+     * A01 (1) -> A07 (2) -> A02 (3) -> A08 (4) -> A03 (5) -> A09 (6) -> ... -> A12 (12).
+     */
+    public static function computeGridDistanceRank(int $posisiGrid): int
+    {
+        if ($posisiGrid < 1 || $posisiGrid > 12) {
+            return max(1, $posisiGrid);
+        }
+
+        $col = ($posisiGrid - 1) % 6;
+        $row = intdiv($posisiGrid - 1, 6);
+
+        return ($col * 2) + $row + 1;
+    }
+
+    /**
+     * Cek apakah suatu zona diperuntukkan untuk jenis kendaraan tertentu (mobil vs motor).
+     */
+    public static function zoneMatchesVehicleType(array $zona, string $jenisKendaraan): bool
+    {
+        $jenis = strtolower($jenisKendaraan) === 'motor' ? 'motor' : 'mobil';
+        $namaZonaLow = strtolower((string)($zona['nama_zona'] ?? ''));
+        $isMotorZone = str_contains($namaZonaLow, 'motor');
+
+        return $jenis === 'motor' ? $isMotorZone : !$isMotorZone;
+    }
+
+    /**
+     * Ringkasan kapasitas slot tersedia (hijau) per jenis kendaraan untuk Pos Gate In.
+     */
+    public function getLocationCapacitySummary(string $idLokasi): array
+    {
+        $zones = $this->firebase->get("master_zona_parkir/{$idLokasi}") ?? [];
+        $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
+
+        $summary = [
+            'mobil' => ['available' => 0, 'total' => 0, 'full' => true],
+            'motor' => ['available' => 0, 'total' => 0, 'full' => true],
+        ];
+
+        foreach ($slots as $slot) {
+            if (!is_array($slot) || empty($slot['status_aktif'])) continue;
+            $zonaId = $slot['id_zona'] ?? '';
+            $zona = $zones[$zonaId] ?? null;
+            if (!is_array($zona) || empty($zona['status_aktif'])) continue;
+
+            $type = self::zoneMatchesVehicleType($zona, 'motor') ? 'motor' : 'mobil';
+            $summary[$type]['total']++;
+            if (($slot['status_lampu'] ?? '') === 'hijau') {
+                $summary[$type]['available']++;
+            }
+        }
+
+        $summary['mobil']['full'] = $summary['mobil']['available'] <= 0;
+        $summary['motor']['full'] = $summary['motor']['available'] <= 0;
+        $summary['all_full'] = $summary['mobil']['full'] && $summary['motor']['full'];
+
+        return $summary;
+    }
+
+    /**
+     * Rumus Resmi Slot Terdekat: skor = (prioritas_jarak_lobby * 100) + jarak_dari_gerbang.
+     * Jarak dari gerbang pada grid 2x6 memakai algoritma kolom-terdekat (A01 -> A07 -> A02 -> A08).
      * Jika $bookingStart & $bookingEndWithBuffer diisi, juga memeriksa konflik jadwal & buffer 30 menit (UJI-12).
      */
     public function findNearestAvailableSlot(
@@ -147,7 +211,7 @@ class ParkingService
             ? ($this->firebase->get("trx_parkir/{$idLokasi}") ?? [])
             : [];
 
-        $jenis = strtolower($jenisKendaraan);
+        $jenis = strtolower($jenisKendaraan) === 'motor' ? 'motor' : 'mobil';
         $candidates = [];
 
         foreach ($slots as $slotId => $slot) {
@@ -158,11 +222,9 @@ class ParkingService
 
             if ($preferredZonaId && $zonaId !== $preferredZonaId) continue;
 
-            // Pisahkan zona motor vs mobil secara cerdas berdasarkan nama zona jika tidak dipaksa
-            $namaZonaLow = strtolower($zona['nama_zona'] ?? '');
-            if (!$preferredZonaId) {
-                if ($jenis === 'motor' && !str_contains($namaZonaLow, 'motor')) continue;
-                if ($jenis === 'mobil' && str_contains($namaZonaLow, 'motor')) continue;
+            // Pisahkan zona motor vs mobil secara ketat (motor tidak boleh masuk ke slot mobil saat penuh)
+            if (!$preferredZonaId && !self::zoneMatchesVehicleType($zona, $jenis)) {
+                continue;
             }
 
             if ($bookingStart && $bookingEndWithBuffer) {
@@ -174,32 +236,19 @@ class ParkingService
             }
 
             $prioritas = (int)($zona['prioritas_jarak_lobby'] ?? 9);
-            $urutan = (int)($slot['urutan_jarak'] ?? 99);
+            $posisiGrid = (int)($slot['posisi_grid'] ?? 0);
+            $urutan = ($posisiGrid >= 1 && $posisiGrid <= 12)
+                ? self::computeGridDistanceRank($posisiGrid)
+                : (int)($slot['urutan_jarak'] ?? 99);
             $skor = ($prioritas * 100) + $urutan;
 
             $candidates[] = array_merge($slot, [
                 'id_slot' => $slot['id_slot'] ?? $slotId,
                 'nama_zona' => $zona['nama_zona'] ?? $zonaId,
                 'id_area' => $zona['id_area'] ?? '',
+                'urutan_jarak' => $urutan,
                 'skor' => $skor,
             ]);
-        }
-
-        // Fallback jika tidak ada zona khusus motor -> cek semua zona
-        if (empty($candidates) && !$preferredZonaId && $jenis === 'motor') {
-            foreach ($slots as $slotId => $slot) {
-                if (!is_array($slot) || empty($slot['status_aktif'])) continue;
-                if (($slot['status_lampu'] ?? '') !== 'hijau') continue;
-                $zonaId = $slot['id_zona'] ?? '';
-                $zona = $zones[$zonaId] ?? [];
-                $skor = ((int)($zona['prioritas_jarak_lobby'] ?? 9) * 100) + (int)($slot['urutan_jarak'] ?? 99);
-                $candidates[] = array_merge($slot, [
-                    'id_slot' => $slot['id_slot'] ?? $slotId,
-                    'nama_zona' => $zona['nama_zona'] ?? $zonaId,
-                    'id_area' => $zona['id_area'] ?? '',
-                    'skor' => $skor,
-                ]);
-            }
         }
 
         if (empty($candidates)) return null;
@@ -377,7 +426,12 @@ class ParkingService
         // UJI-07: Cari slot hijau terdekat
         $slot = $this->findNearestAvailableSlot($idLokasi, $jenisKendaraan);
         if (!$slot) {
-            return ['success' => false, 'status' => 409, 'message' => 'Parking full. No available slots right now.'];
+            $typeLabel = strtolower($jenisKendaraan) === 'motor' ? 'Motorcycle' : 'Car';
+            return [
+                'success' => false,
+                'status' => 409,
+                'message' => "{$typeLabel} parking is full. No available {$typeLabel} slots right now.",
+            ];
         }
 
         $slotId = $slot['id_slot'];
@@ -591,15 +645,17 @@ class ParkingService
         $metodeAkhir = 'qris';
 
         if ($sisa > 0) {
-            if ($metodeSisa === 'tunai') {
-                $tunaiMasukShift = $sisa;
-                $statusBayarAkhir = 'lunas_tunai';
-                $metodeAkhir = $bill['nominal_bayar_qris'] > 0 ? 'qris+tunai' : 'tunai';
-            } else {
-                $qrisMasukShift += $sisa;
-                $statusBayarAkhir = 'lunas_qris';
-                $metodeAkhir = 'qris';
+            if ($metodeSisa === 'qris') {
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => 'Unpaid balance cannot be marked as QRIS manually. Have the visitor complete QRIS payment via Midtrans and refresh, or collect Cash.',
+                ];
             }
+
+            $tunaiMasukShift = $sisa;
+            $statusBayarAkhir = 'lunas_tunai';
+            $metodeAkhir = $bill['nominal_bayar_qris'] > 0 ? 'qris+tunai' : 'tunai';
         }
 
         $now = Carbon::now('Asia/Jakarta');
@@ -699,10 +755,31 @@ class ParkingService
             }
         }
 
+        // Validasi kepemilikan kendaraan (Composite Key di master_user_kendaraan)
+        $vehicleRelationKey = FirebaseService::userVehicleKey($idUser, $cleanPlate);
+        $vehicleRelation = $this->firebase->get("master_user_kendaraan/{$vehicleRelationKey}");
+        if (!is_array($vehicleRelation) || empty($vehicleRelation['status_aktif'])) {
+            return [
+                'success' => false,
+                'status' => 403,
+                'message' => 'This license plate is not registered to your account. Add or join the vehicle first.',
+            ];
+        }
+
         $lokasi = $this->firebase->get("master_lokasi/{$idLokasi}");
         $bufferMenit = (int)($lokasi['buffer_booking_menit'] ?? 30);
 
-        $start = Carbon::parse($waktuMulaiIso, 'Asia/Jakarta');
+        $now = Carbon::now('Asia/Jakarta');
+        try {
+            $start = Carbon::parse($waktuMulaiIso, 'Asia/Jakarta');
+        } catch (\Throwable) {
+            return ['success' => false, 'status' => 422, 'message' => 'Invalid booking start time format.'];
+        }
+        // Tolak waktu booking di masa lalu (toleransi 5 menit untuk selisih jam perangkat)
+        if ($start->lt($now->copy()->subMinutes(5))) {
+            return ['success' => false, 'status' => 422, 'message' => 'Booking start time cannot be in the past.'];
+        }
+
         $end = $start->copy()->addHours(max(1, $durasiJam));
         $bufferEnd = $end->copy()->addMinutes($bufferMenit);
 
@@ -792,17 +869,33 @@ class ParkingService
     }
 
     /**
-     * Tandai pembayaran QRIS berhasil (Webhook Midtrans atau simulasi sandbox) -> simpan waktu_bayar_qris & nominal_bayar_qris.
+     * Tandai pembayaran QRIS berhasil (Webhook Midtrans / Check Status / simulasi sandbox terizinkan)
+     * -> simpan waktu_bayar_qris, nominal_bayar_qris, dan kunci idempotency paid_order_ids agar tidak tercatat dobel.
      */
-    public function markQrisPaid(string $idLokasi, string $idParkir, int $nominalDibayar): array
+    public function markQrisPaid(string $idLokasi, string $idParkir, int $nominalDibayar, ?string $orderId = null): array
     {
         $trx = $this->firebase->get("trx_parkir/{$idLokasi}/{$idParkir}");
         if (!is_array($trx)) {
             return ['success' => false, 'status' => 404, 'message' => 'Transaction not found.'];
         }
 
+        $cleanOrderKey = $orderId !== null && trim($orderId) !== ''
+            ? preg_replace('/[^A-Za-z0-9_-]/', '_', trim($orderId))
+            : null;
+        $paidOrderIds = is_array($trx['paid_order_ids'] ?? null) ? $trx['paid_order_ids'] : [];
+
+        // Idempotency guard: jika order_id yang sama sudah diproses (mis. webhook + polling bersamaan), jangan gandakan nominal!
+        if ($cleanOrderKey !== null && !empty($paidOrderIds[$cleanOrderKey])) {
+            return [
+                'success' => true,
+                'status' => 200,
+                'duplicate' => true,
+                'data' => $trx,
+            ];
+        }
+
         $now = Carbon::now('Asia/Jakarta');
-        $akumulasiQris = (int)($trx['nominal_bayar_qris'] ?? 0) + $nominalDibayar;
+        $akumulasiQris = (int)($trx['nominal_bayar_qris'] ?? 0) + max(0, $nominalDibayar);
 
         $update = [
             'status_bayar' => 'lunas_qris',
@@ -815,15 +908,23 @@ class ParkingService
         foreach ($update as $field => $val) {
             $batch["trx_parkir/{$idLokasi}/{$idParkir}/{$field}"] = $val;
         }
+        if ($cleanOrderKey !== null) {
+            $batch["trx_parkir/{$idLokasi}/{$idParkir}/paid_order_ids/{$cleanOrderKey}"] = true;
+            $paidOrderIds[$cleanOrderKey] = true;
+            $update['paid_order_ids'] = $paidOrderIds;
+        }
+
         $qrisLog = $this->firebase->buildLogEntry($idLokasi, $trx['id_user'] ?: 'GUEST', 'QRIS_PAID', [
-            'pesan' => "QRIS payment confirmed: Rp " . number_format($nominalDibayar, 0, ',', '.') . " for {$idParkir}",
+            'pesan' => "QRIS payment confirmed: Rp " . number_format($nominalDibayar, 0, ',', '.') . " for {$idParkir}"
+                . ($cleanOrderKey ? " ({$cleanOrderKey})" : ''),
             'id_parkir' => $idParkir,
+            'order_id' => $cleanOrderKey ?? '',
         ]);
         $batch[$qrisLog['path']] = $qrisLog['data'];
 
         $this->firebase->patchRoot($batch);
 
-        return ['success' => true, 'status' => 200, 'data' => array_merge($trx, $update)];
+        return ['success' => true, 'status' => 200, 'duplicate' => false, 'data' => array_merge($trx, $update)];
     }
 
     /**
