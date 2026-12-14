@@ -22,6 +22,7 @@ class ApiService {
   // In-memory SWR cache & in-flight deduplication (0ms screen render saat pindah halaman)
   static List<MallLocation>? _locationsCache;
   static final Map<String, Map<String, dynamic>> _ticketCache = {};
+  static final Map<String, Map<String, dynamic>> _historyCache = {};
   static final Map<String, List<VehicleItem>> _vehiclesCache = {};
   static final Map<String, Map<String, dynamic>> _slotsCache = {};
   static final Map<String, Future<Map<String, dynamic>>> _inFlightTicket = {};
@@ -29,6 +30,7 @@ class ApiService {
   static void clearCache() {
     _locationsCache = null;
     _ticketCache.clear();
+    _historyCache.clear();
     _vehiclesCache.clear();
     _slotsCache.clear();
     _inFlightTicket.clear();
@@ -36,6 +38,7 @@ class ApiService {
 
   List<MallLocation>? peekLocations() => _locationsCache;
   Map<String, dynamic>? peekActiveTicket(String idUser) => _ticketCache[idUser];
+  Map<String, dynamic>? peekUserTransactions(String idUser) => _historyCache[idUser];
   List<VehicleItem>? peekUserVehicles(String idUser) => _vehiclesCache[idUser];
   Map<String, dynamic>? peekLocationSlots(String idLokasi) => _slotsCache[idLokasi];
 
@@ -244,6 +247,7 @@ class ApiService {
     });
     _slotsCache.remove(idLokasi);
     _ticketCache.remove(idUser);
+    _historyCache.remove(idUser);
   }
 
   Future<Map<String, dynamic>> getActiveTicket(String idUser) async {
@@ -277,6 +281,26 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> getUserTransactions(
+    String idUser, {
+    String status = 'all',
+  }) async {
+    final res = await _get('/users/$idUser/transactions', {'status': status});
+    final data = Map<String, dynamic>.from((res['data'] as Map?) ?? {});
+    final rawList = (data['transactions'] as List?) ?? [];
+    final parsed = {
+      'summary': Map<String, dynamic>.from((data['summary'] as Map?) ?? {}),
+      'transactions': rawList
+          .whereType<Map>()
+          .map((m) => ActiveTicket.fromJson(Map<String, dynamic>.from(m)))
+          .toList(),
+    };
+    if (status == 'all') {
+      _historyCache[idUser] = parsed;
+    }
+    return parsed;
+  }
+
   Future<QrisChargeData> createTicketQris(String idLokasi, String idParkir) async {
     final res = await _post('/tickets/$idLokasi/$idParkir/qris', {});
     return QrisChargeData.fromJson(
@@ -300,6 +324,7 @@ class ApiService {
     });
     if (res['paid'] == true) {
       _ticketCache.clear();
+      _historyCache.clear();
     }
     return res['paid'] == true;
   }

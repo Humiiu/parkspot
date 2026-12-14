@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/parkspot_models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import 'history_screen.dart';
 import 'home_screen.dart';
 import 'ticket_screen.dart';
 import 'vehicles_screen.dart';
@@ -28,6 +29,7 @@ class _MainShellState extends State<MainShell> {
   static const Duration _refreshCooldown = Duration(seconds: 15);
 
   final List<ValueNotifier<int>> _tabRefreshSignals = [
+    ValueNotifier<int>(0),
     ValueNotifier<int>(0),
     ValueNotifier<int>(0),
     ValueNotifier<int>(0),
@@ -91,7 +93,7 @@ class _MainShellState extends State<MainShell> {
         user: widget.user,
         refreshSignal: _tabRefreshSignals[0],
         onOpenTicketTab: () => _switchTab(1, forceRefresh: true),
-        onOpenVehiclesTab: () => _switchTab(2),
+        onOpenVehiclesTab: () => _switchTab(3),
       ),
       _mountedTabs.contains(1)
           ? TicketScreen(
@@ -99,13 +101,21 @@ class _MainShellState extends State<MainShell> {
               user: widget.user,
               refreshSignal: _tabRefreshSignals[1],
               onBookNow: () => _switchTab(0),
+              onOpenHistoryTab: () => _switchTab(2, forceRefresh: true),
             )
           : const SizedBox.shrink(),
       _mountedTabs.contains(2)
+          ? HistoryScreen(
+              key: const ValueKey('history_tab'),
+              user: widget.user,
+              refreshSignal: _tabRefreshSignals[2],
+            )
+          : const SizedBox.shrink(),
+      _mountedTabs.contains(3)
           ? VehiclesScreen(
               key: const ValueKey('vehicles_tab'),
               user: widget.user,
-              refreshSignal: _tabRefreshSignals[2],
+              refreshSignal: _tabRefreshSignals[3],
             )
           : const SizedBox.shrink(),
     ];
@@ -131,7 +141,8 @@ class _MainShellState extends State<MainShell> {
             padding: const EdgeInsets.only(right: 12),
             child: PopupMenuButton<String>(
               onSelected: (value) {
-                if (value == 'vehicles') _switchTab(2);
+                if (value == 'history') _switchTab(2, forceRefresh: true);
+                if (value == 'vehicles') _switchTab(3);
                 if (value == 'signout') _confirmSignOut();
               },
               itemBuilder: (_) => [
@@ -152,6 +163,7 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ),
                 const PopupMenuDivider(),
+                const PopupMenuItem(value: 'history', child: Text('Transaction History')),
                 const PopupMenuItem(value: 'vehicles', child: Text('Profile & Vehicles')),
                 const PopupMenuItem(
                   value: 'signout',
@@ -197,6 +209,11 @@ class _MainShellState extends State<MainShell> {
               icon: Icon(Icons.confirmation_number_outlined, color: AppColors.ink2),
               selectedIcon: Icon(Icons.confirmation_number_rounded, color: AppColors.brand),
               label: 'Ticket',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined, color: AppColors.ink2),
+              selectedIcon: Icon(Icons.receipt_long_rounded, color: AppColors.brand),
+              label: 'History',
             ),
             NavigationDestination(
               icon: Icon(Icons.directions_car_outlined, color: AppColors.ink2),

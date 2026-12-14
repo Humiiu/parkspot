@@ -128,49 +128,17 @@
             </div>
         @endif
 
-        <div>
-            <h2 class="text-base font-bold text-[#18181B] mb-2">Recent Entries This Shift</h2>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="border-b border-[#E4E4E7] text-xs font-medium text-[#52525B]">
-                            <th class="py-2.5 pr-4">Time</th>
-                            <th class="py-2.5 pr-4">Plate</th>
-                            <th class="py-2.5 pr-4">Type</th>
-                            <th class="py-2.5 pr-4">Zone · Slot</th>
-                            <th class="py-2.5 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#E4E4E7] text-sm">
-                        @forelse($recentEntries as $item)
-                            <tr class="hover:bg-[#FAFAF9]">
-                                <td class="py-3 pr-4 font-mono-tabular text-[#52525B]">{{ $item['jam_masuk_short'] }}</td>
-                                <td class="py-3 pr-4 font-mono-tabular font-bold text-[#18181B]">{{ $item['plat_formatted'] }}</td>
-                                <td class="py-3 pr-4 text-[#52525B]">
-                                    {{ strtolower($item['jenis_kendaraan'] ?? 'mobil') === 'motor' ? 'Motorcycle' : 'Car' }} · {{ !empty($item['waktu_booking_mulai']) ? 'Member Booking' : (!empty($item['id_user']) ? 'Member' : 'Guest') }}
-                                </td>
-                                <td class="py-3 pr-4 text-[#18181B]">
-                                    <div>{{ $item['nama_zona'] }} · <strong>{{ $item['id_slot'] }}</strong></div>
-                                    @if(!empty($item['relocated_from']))
-                                        <div class="text-xs font-medium text-[#C2410C]">Relocated from {{ $item['relocated_from'] }}</div>
-                                    @endif
-                                </td>
-                                <td class="py-3 text-right">
-                                    <button type="button"
-                                            onclick="directPrintReceipt('{{ route('receipt.print', ['entry', $lokasi['id_lokasi'] ?? $user['assigned_id_lokasi'], $item['id_parkir'], 'reprint' => 1]) }}')"
-                                            class="px-3 py-1.5 rounded-md border border-[#D4D4D8] hover:border-[#1B365D] text-xs font-bold text-[#1B365D] cursor-pointer">
-                                        Reprint
-                                    </button>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="py-8 text-center text-sm text-[#71717A]">No vehicles checked in during this shift yet.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+        <div class="rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <div class="text-sm font-bold text-[#18181B]">Shift Transaction History</div>
+                <div class="text-xs text-[#52525B] mt-0.5">
+                    {{ count($recentEntries) > 0 ? count($recentEntries) . '+ recent entries recorded in this shift.' : 'No vehicles checked in during this shift yet.' }} View full entry &amp; exit logs or reprint tickets on the dedicated History page.
+                </div>
             </div>
+            <a href="{{ route('pos.history', ['tab' => 'entries']) }}"
+               class="h-10 px-4 rounded-lg border border-[#1B365D] bg-white hover:bg-[#EEF2F6] text-xs font-bold text-[#1B365D] inline-flex items-center whitespace-nowrap">
+                Open Transaction History
+            </a>
         </div>
     </div>
 

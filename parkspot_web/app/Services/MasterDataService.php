@@ -453,7 +453,7 @@ class MasterDataService
                         is_array($t) &&
                         ($t['id_user'] ?? '') === $targetId &&
                         ($t['plat_nomor_clean'] ?? '') === $clean &&
-                        in_array($t['status_parkir'] ?? '', ['booked', 'parkir'], true)
+                        in_array($t['status_parkir'] ?? '', ['menunggu_bayar', 'booked', 'parkir'], true)
                     ) {
                         $msg = $isSelfLeave
                             ? 'Cannot leave vehicle while you have an active booking or parking session for this plate.'
@@ -603,7 +603,7 @@ class MasterDataService
     {
         $clean = FirebaseService::normalizePlate($platNomor);
         $activeIdx = $this->firebase->get("idx_active_plate/{$clean}");
-        if (is_array($activeIdx) && in_array($activeIdx['status'] ?? '', ['parkir', 'booked'], true)) {
+        if (is_array($activeIdx) && in_array($activeIdx['status'] ?? '', ['parkir', 'booked', 'menunggu_bayar'], true)) {
             return ['success' => false, 'status' => 422, 'message' => 'Cannot delete a vehicle that is currently parked or booked.'];
         }
 

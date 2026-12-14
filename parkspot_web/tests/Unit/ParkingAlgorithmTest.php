@@ -141,4 +141,33 @@ class ParkingAlgorithmTest extends TestCase
         $this->assertTrue($cap['motor']['full']);
         $this->assertTrue($cap['all_full']);
     }
+
+    public function test_unpaid_pending_booking_does_not_block_slot_schedule_for_other_drivers(): void
+    {
+        $svc = $this->makeParkingServiceWithData($this->buildStandardLocationData());
+        $start = \Carbon\Carbon::parse('2026-12-15 10:00:00', 'Asia/Jakarta');
+        $endBuf = \Carbon\Carbon::parse('2026-12-15 12:30:00', 'Asia/Jakarta');
+
+        $unpaidTransactions = [
+            'BKG-UNPAID-1' => [
+                'id_slot' => 'A01',
+                'status_parkir' => 'menunggu_bayar',
+                'status_bayar' => 'belum_bayar',
+                'waktu_booking_mulai' => '2026-12-15T10:00:00+07:00',
+                'buffer_selesai' => '2026-12-15T12:30:00+07:00',
+            ],
+        ];
+        $this->assertFalse($svc->hasScheduleConflict('A01', $start, $endBuf, $unpaidTransactions));
+
+        $paidTransactions = [
+            'BKG-PAID-1' => [
+                'id_slot' => 'A01',
+                'status_parkir' => 'booked',
+                'status_bayar' => 'lunas_qris',
+                'waktu_booking_mulai' => '2026-12-15T10:00:00+07:00',
+                'buffer_selesai' => '2026-12-15T12:30:00+07:00',
+            ],
+        ];
+        $this->assertTrue($svc->hasScheduleConflict('A01', $start, $endBuf, $paidTransactions));
+    }
 }

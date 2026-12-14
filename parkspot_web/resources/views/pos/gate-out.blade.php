@@ -129,12 +129,58 @@
                         </div>
 
                         @if($lookupBill['sisa_tagihan'] > 0)
-                            <div class="space-y-3">
-                                <input type="hidden" name="metode_bayar" value="tunai">
-                                <div class="rounded-lg border border-[#D4D4D8] bg-[#FAFAF9] p-3 text-xs text-[#52525B] space-y-2">
-                                    <div class="font-semibold text-[#18181B]">Cash Settlement at Gate</div>
+                            <div class="space-y-3" id="gate-out-payment-panel" data-due="{{ $lookupBill['sisa_tagihan'] }}">
+                                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7]">
+                                    <button type="button" id="tab-pay-cash" onclick="switchGateOutPayMode('cash')"
+                                            class="py-2 rounded-md text-xs font-bold bg-white text-[#1B365D] shadow-xs cursor-pointer">
+                                        Cash Settlement
+                                    </button>
+                                    <button type="button" id="tab-pay-qris" onclick="switchGateOutPayMode('qris')"
+                                            class="py-2 rounded-md text-xs font-semibold text-[#52525B] hover:text-[#18181B] cursor-pointer">
+                                        Midtrans QRIS
+                                    </button>
+                                </div>
+
+                                <input type="hidden" name="metode_bayar" id="gate-out-metode" value="tunai">
+
+                                <div id="panel-pay-cash" class="rounded-lg border border-[#D4D4D8] bg-[#FAFAF9] p-3.5 space-y-3">
+                                    <div>
+                                        <label for="input-cash-received" class="block text-xs font-semibold text-[#18181B] mb-1">
+                                            Cash Received (Rp)
+                                        </label>
+                                        <input id="input-cash-received" type="number" name="uang_diterima" min="{{ $lookupBill['sisa_tagihan'] }}" step="500"
+                                               value="{{ old('uang_diterima') }}"
+                                               oninput="updateCashSettlement()"
+                                               placeholder="Enter cash received (min Rp {{ number_format($lookupBill['sisa_tagihan'], 0, ',', '.') }})"
+                                               class="w-full h-11 px-3 rounded-lg border-[1.5px] border-[#1B365D] bg-white font-mono-tabular text-base font-bold text-[#18181B] focus:outline-none">
+                                    </div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        @php
+                                            $dueVal = (int)$lookupBill['sisa_tagihan'];
+                                            $quickAmounts = array_unique(array_filter([
+                                                $dueVal,
+                                                $dueVal < 10000 ? 10000 : null,
+                                                $dueVal < 20000 ? 20000 : null,
+                                                $dueVal < 50000 ? 50000 : null,
+                                                $dueVal < 100000 ? 100000 : null,
+                                            ]));
+                                        @endphp
+                                        @foreach($quickAmounts as $idx => $amt)
+                                            <button type="button" onclick="setQuickCash({{ $amt }})"
+                                                    class="px-2.5 py-1 rounded-md border border-[#D4D4D8] bg-white hover:border-[#1B365D] text-[11px] font-mono-tabular font-semibold text-[#18181B] cursor-pointer">
+                                                {{ $idx === 0 ? 'Exact' : 'Rp ' . number_format($amt, 0, ',', '.') }}
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                    <div id="cash-settlement-feedback" class="text-xs font-medium text-[#92400E] bg-[#FEF3C7] rounded-md px-3 py-2">
+                                        Enter cash received ≥ Rp {{ number_format($lookupBill['sisa_tagihan'], 0, ',', '.') }}. Slot stays occupied until payment is settled.
+                                    </div>
+                                </div>
+
+                                <div id="panel-pay-qris" class="hidden rounded-lg border border-[#D4D4D8] bg-[#FAFAF9] p-3.5 text-xs text-[#52525B] space-y-2.5">
+                                    <div class="font-semibold text-[#18181B]">Unpaid QRIS — Gate Locked</div>
                                     <p class="leading-relaxed">
-                                        Collect cash from the visitor, or let them pay via verified Midtrans QRIS and refresh status below.
+                                        Slot <strong>{{ $activeLookup['id_slot'] }}</strong> remains <strong>occupied (red)</strong> and the gate cannot open until Midtrans confirms QRIS payment.
                                     </p>
                                     <div class="flex flex-wrap items-center gap-2 pt-1">
                                         @if(!empty($activeLookup['guest_token']))
@@ -151,14 +197,18 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <button type="submit" id="btn-gate-out-submit" disabled
+                                    class="w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] disabled:bg-[#A1A1AA] disabled:cursor-not-allowed text-white font-bold text-[15px] transition-colors cursor-pointer">
+                                Confirm Cash &amp; Open Gate
+                            </button>
                         @else
                             <input type="hidden" name="metode_bayar" value="qris">
+                            <button type="submit"
+                                    class="w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] text-white font-bold text-[15px] cursor-pointer">
+                                Confirm QRIS Paid &amp; Open Gate
+                            </button>
                         @endif
-
-                        <button type="submit"
-                                class="w-full h-12 rounded-lg bg-[#1B365D] hover:bg-[#14294A] text-white font-bold text-[15px] cursor-pointer">
-                            {{ $lookupBill['sisa_tagihan'] > 0 ? 'Collect Cash & Open Gate' : 'Confirm QRIS Paid & Open Gate' }}
-                        </button>
                     </form>
                 @else
                     <div class="h-full rounded-lg border border-dashed border-[#D4D4D8] bg-[#FAFAF9] p-6 flex flex-col justify-center text-center text-xs text-[#71717A]">
@@ -169,46 +219,17 @@
         </div>
 
         <div class="pt-2">
-            <h2 class="text-base font-bold text-[#18181B] mb-2">Recent Exits This Shift</h2>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="border-b border-[#E4E4E7] text-xs font-medium text-[#52525B]">
-                            <th class="py-2.5 pr-4">Time</th>
-                            <th class="py-2.5 pr-4">Plate</th>
-                            <th class="py-2.5 pr-4">Zone · Slot</th>
-                            <th class="py-2.5 pr-4">Method</th>
-                            <th class="py-2.5 pr-4">Status</th>
-                            <th class="py-2.5 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#E4E4E7] text-sm">
-                        @forelse($recentExits as $ex)
-                            <tr class="hover:bg-[#FAFAF9]">
-                                <td class="py-3 pr-4 font-mono-tabular text-[#52525B]">{{ $ex['jam_keluar_short'] }}</td>
-                                <td class="py-3 pr-4 font-mono-tabular font-bold text-[#18181B]">{{ $ex['plat_formatted'] }}</td>
-                                <td class="py-3 pr-4 text-[#18181B]">{{ $ex['nama_zona'] }} · {{ $ex['id_slot'] }}</td>
-                                <td class="py-3 pr-4 text-[#18181B] uppercase text-xs font-semibold">{{ $fmtPay($ex['metode_bayar'] ?? 'tunai') }}</td>
-                                <td class="py-3 pr-4">
-                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D]">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-[#16A34A]"></span> Paid
-                                    </span>
-                                </td>
-                                <td class="py-3 text-right">
-                                    <button type="button"
-                                            onclick="directPrintReceipt('{{ route('receipt.print', ['exit', $lokasi['id_lokasi'] ?? $user['assigned_id_lokasi'], $ex['id_parkir'], 'reprint' => 1]) }}')"
-                                            class="px-3 py-1.5 rounded-md border border-[#D4D4D8] hover:border-[#1B365D] text-xs font-bold text-[#1B365D] cursor-pointer">
-                                        Reprint
-                                    </button>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="py-8 text-center text-sm text-[#71717A]">No vehicles checked out during this shift yet.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+            <div class="rounded-xl border border-[#E4E4E7] bg-[#FAFAF9] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="text-sm font-bold text-[#18181B]">Shift Check-Out History</div>
+                    <div class="text-xs text-[#52525B] mt-0.5">
+                        {{ count($recentExits) > 0 ? count($recentExits) . '+ check-outs recorded in this shift.' : 'No vehicles checked out during this shift yet.' }} Open History to view logs or reprint exit receipts.
+                    </div>
+                </div>
+                <a href="{{ route('pos.history', ['tab' => 'exits']) }}"
+                   class="h-10 px-4 rounded-lg border border-[#1B365D] bg-white hover:bg-[#EEF2F6] text-xs font-bold text-[#1B365D] inline-flex items-center whitespace-nowrap">
+                    Open Transaction History
+                </a>
             </div>
         </div>
     </div>
@@ -265,3 +286,74 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    function fmtIdr(val) {
+        return 'Rp ' + Number(val || 0).toLocaleString('id-ID');
+    }
+
+    function switchGateOutPayMode(mode) {
+        const cashPanel = document.getElementById('panel-pay-cash');
+        const qrisPanel = document.getElementById('panel-pay-qris');
+        const tabCash = document.getElementById('tab-pay-cash');
+        const tabQris = document.getElementById('tab-pay-qris');
+        const btn = document.getElementById('btn-gate-out-submit');
+        if (!cashPanel || !qrisPanel) return;
+
+        if (mode === 'qris') {
+            cashPanel.classList.add('hidden');
+            qrisPanel.classList.remove('hidden');
+            tabQris.className = 'py-2 rounded-md text-xs font-bold bg-white text-[#1B365D] shadow-xs cursor-pointer';
+            tabCash.className = 'py-2 rounded-md text-xs font-semibold text-[#52525B] hover:text-[#18181B] cursor-pointer';
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Waiting for QRIS Settlement...';
+            }
+        } else {
+            cashPanel.classList.remove('hidden');
+            qrisPanel.classList.add('hidden');
+            tabCash.className = 'py-2 rounded-md text-xs font-bold bg-white text-[#1B365D] shadow-xs cursor-pointer';
+            tabQris.className = 'py-2 rounded-md text-xs font-semibold text-[#52525B] hover:text-[#18181B] cursor-pointer';
+            if (btn) btn.textContent = 'Confirm Cash & Open Gate';
+            updateCashSettlement();
+        }
+    }
+
+    function setQuickCash(amount) {
+        const input = document.getElementById('input-cash-received');
+        if (!input) return;
+        input.value = amount;
+        updateCashSettlement();
+    }
+
+    function updateCashSettlement() {
+        const panel = document.getElementById('gate-out-payment-panel');
+        const input = document.getElementById('input-cash-received');
+        const feedback = document.getElementById('cash-settlement-feedback');
+        const btn = document.getElementById('btn-gate-out-submit');
+        if (!panel || !input || !feedback || !btn) return;
+
+        const due = parseInt(panel.dataset.due || '0', 10);
+        const received = parseInt(input.value || '0', 10);
+
+        if (!input.value || isNaN(received) || received < due) {
+            btn.disabled = true;
+            const shortBy = Math.max(0, due - (isNaN(received) ? 0 : received));
+            feedback.className = 'text-xs font-medium text-[#991B1B] bg-[#FEF2F2] rounded-md px-3 py-2';
+            feedback.textContent = input.value
+                ? `Short by ${fmtIdr(shortBy)} — collect full payment before opening the gate.`
+                : `Enter cash received ≥ ${fmtIdr(due)}. Slot stays occupied until payment is settled.`;
+        } else {
+            btn.disabled = false;
+            const change = received - due;
+            feedback.className = 'text-xs font-semibold text-[#15803D] bg-[#F0FDF4] rounded-md px-3 py-2';
+            feedback.textContent = change > 0
+                ? `Cash sufficient · Change to return: ${fmtIdr(change)}`
+                : 'Exact amount received · Ready to open gate.';
+        }
+    }
+
+    updateCashSettlement();
+</script>
+@endpush

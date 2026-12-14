@@ -9,12 +9,14 @@ import '../theme/app_theme.dart';
 class TicketScreen extends StatefulWidget {
   final MemberUser user;
   final VoidCallback onBookNow;
+  final VoidCallback? onOpenHistoryTab;
   final Listenable? refreshSignal;
 
   const TicketScreen({
     super.key,
     required this.user,
     required this.onBookNow,
+    this.onOpenHistoryTab,
     this.refreshSignal,
   });
 
@@ -30,13 +32,17 @@ class _TicketScreenState extends State<TicketScreen> {
   String? _error;
 
   ActiveTicket? _ticket;
-  List<ActiveTicket> _recent = [];
   Timer? _liveSyncTimer;
+  Timer? _countdownTimer;
+  int _remainingSeconds = 0;
 
   void _syncLivePolling(ActiveTicket? active) {
     if (active == null) {
       _liveSyncTimer?.cancel();
       _liveSyncTimer = null;
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+      _remainingSeconds = 0;
       return;
     }
     _liveSyncTimer ??= Timer.periodic(const Duration(seconds: 4), (_) {
@@ -44,6 +50,42 @@ class _TicketScreenState extends State<TicketScreen> {
         _loadTicket(silent: true);
       }
     });
+
+    if (active.isPendingPayment) {
+      int secs = active.paymentRemainingSeconds ?? 0;
+      if (secs <= 0 && active.paymentExpiresAt.isNotEmpty) {
+        final exp = DateTime.tryParse(active.paymentExpiresAt);
+        if (exp != null) {
+          secs = exp.difference(DateTime.now()).inSeconds;
+        }
+      }
+      _remainingSeconds = secs > 0 ? secs : 0;
+      _countdownTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || _ticket == null || !_ticket!.isPendingPayment) {
+          _countdownTimer?.cancel();
+          _countdownTimer = null;
+          return;
+        }
+        if (_remainingSeconds > 0) {
+          setState(() => _remainingSeconds -= 1);
+        } else {
+          _countdownTimer?.cancel();
+          _countdownTimer = null;
+          _loadTicket(silent: true);
+        }
+      });
+    } else {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+      _remainingSeconds = 0;
+    }
+  }
+
+  String _formatCountdown(int seconds) {
+    final safe = seconds < 0 ? 0 : seconds;
+    final mins = (safe ~/ 60).toString().padLeft(2, '0');
+    final secs = (safe % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 
   @override
@@ -54,7 +96,6 @@ class _TicketScreenState extends State<TicketScreen> {
     if (cached != null) {
       final active = cached['active_ticket'] as ActiveTicket?;
       _ticket = active;
-      _recent = (cached['recent_tickets'] as List<ActiveTicket>?) ?? [];
       _syncLivePolling(active);
       _loading = false;
       _loadTicket(silent: true);
@@ -66,6 +107,7 @@ class _TicketScreenState extends State<TicketScreen> {
   @override
   void dispose() {
     _liveSyncTimer?.cancel();
+    _countdownTimer?.cancel();
     widget.refreshSignal?.removeListener(_onSilentRefresh);
     super.dispose();
   }
@@ -87,7 +129,6 @@ class _TicketScreenState extends State<TicketScreen> {
       final active = data['active_ticket'] as ActiveTicket?;
       setState(() {
         _ticket = active;
-        _recent = (data['recent_tickets'] as List<ActiveTicket>?) ?? [];
         _syncLivePolling(active);
       });
     } on ApiException catch (e) {
@@ -209,14 +250,13 @@ class _TicketScreenState extends State<TicketScreen> {
           else
             _buildActiveTicketCard(_ticket!),
 
-          if (_recent.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            const Text(
-              'Recent History',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink),
+          if (widget.onOpenHistoryTab != null) ...[
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: widget.onOpenHistoryTab,
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: const Text('View Transaction History'),
             ),
-            const SizedBox(height: 10),
-            ..._recent.map(_buildHistoryRow),
           ],
         ],
       ),
@@ -265,14 +305,64 @@ class _TicketScreenState extends State<TicketScreen> {
 
   Widget _buildActiveTicketCard(ActiveTicket t) {
     final isParked = t.isParked;
+    final isPending = t.isPendingPayment;
     final due = t.remainingDue;
-    final statusColor = isParked ? AppColors.redText : AppColors.orangeText;
+    final statusColor = isParked
+        ? AppColors.redText
+        : (isPending ? AppColors.orangeText : AppColors.orangeText);
     final statusBg = isParked ? AppColors.redBg : AppColors.orangeBg;
     final statusBorder = isParked ? AppColors.redBorder : AppColors.orangeBorder;
+    final statusLabel = isParked
+        ? 'Parked Now'
+        : (isPending ? 'Pending Payment' : 'Booked');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Pending Payment Countdown Banner (Opsi A — Payment-First)
+        if (isPending) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: AppColors.orangeBg,
+              borderRadius: BorderRadius.circular(10),
+              border: const Border(left: BorderSide(color: AppColors.orange, width: 4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Complete Payment to Lock Slot',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.orangeText),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.orangeBorder),
+                      ),
+                      child: Text(
+                        _formatCountdown(_remainingSeconds),
+                        style: AppTheme.mono(fontSize: 12, color: AppColors.orangeText),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Slot ${t.kodeSlot} remains available (green) for other drivers until your QRIS booking fee is paid. Unpaid bookings expire automatically.',
+                  style: const TextStyle(fontSize: 12, color: AppColors.ink),
+                ),
+              ],
+            ),
+          ),
+        ],
+
         // Relocation Banner (UJI-12)
         if (t.isRelocated) ...[
           Container(
@@ -321,7 +411,7 @@ class _TicketScreenState extends State<TicketScreen> {
                       border: Border.all(color: statusBorder),
                     ),
                     child: Text(
-                      isParked ? 'Parked Now' : 'Booked',
+                      statusLabel,
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: statusColor),
                     ),
                   ),
@@ -370,39 +460,73 @@ class _TicketScreenState extends State<TicketScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Gate QR Code
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(14),
+              // Gate QR Code (terkunci sampai booking fee lunas)
+              if (isPending) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.fill,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(color: AppColors.lineStrong),
                   ),
-                  child: QrImageView(
-                    data: t.idParkir,
-                    version: QrVersions.auto,
-                    size: 170,
-                    backgroundColor: Colors.white,
+                  child: Column(
+                    children: [
+                      const Icon(Icons.lock_outline_rounded, size: 32, color: AppColors.orangeText),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Entry Gate QR Locked',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Pay the booking fee via QRIS within ${_formatCountdown(_remainingSeconds)} to lock Slot ${t.kodeSlot} and unlock your entry QR code.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12, color: AppColors.ink2),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isParked
-                    ? 'Show this QR code at the Exit Gate'
-                    : 'Show this QR code to staff at the Entry Gate',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: AppColors.ink2),
-              ),
+              ] else ...[
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.line),
+                    ),
+                    child: QrImageView(
+                      data: t.idParkir,
+                      version: QrVersions.auto,
+                      size: 170,
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isParked
+                      ? 'Show this QR code at the Exit Gate'
+                      : 'Show this QR code to staff at the Entry Gate',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: AppColors.ink2),
+                ),
+              ],
               const SizedBox(height: 18),
               const Divider(height: 1, color: AppColors.line),
               const SizedBox(height: 14),
 
               // Schedule / Billing Info
-              if (t.isBooked) ...[
+              if (t.isBookingFlow) ...[
                 _kvRow('Arrival Window', '${Formatters.timeWib(t.waktuBookingMulai)} - ${Formatters.timeWib(t.waktuBookingSelesai)}'),
-                _kvRow('Check-in Deadline', 'Max 15 minutes after arrival time'),
+                _kvRow(
+                  isPending ? 'Payment Timeout' : 'Check-in Deadline',
+                  isPending
+                      ? '${_formatCountdown(_remainingSeconds)} remaining'
+                      : 'Max 15 minutes after arrival time',
+                  mono: isPending,
+                  valueColor: isPending ? AppColors.orangeText : null,
+                ),
                 _kvRow('Booking Fee', Formatters.rupiah(t.biayaTotal), mono: true),
                 _kvRow(
                   'Payment Status',
@@ -459,7 +583,7 @@ class _TicketScreenState extends State<TicketScreen> {
                         child: Text(
                           isParked
                               ? 'Paid in full. Proceed to the Exit Gate — extra time past the paid hour is settled at exit.'
-                              : 'Booking fee paid. Arrive within 15 minutes of your scheduled time.',
+                              : 'Booking fee paid & slot locked. Arrive within 15 minutes of your scheduled time.',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.greenText),
                         ),
                       ),
@@ -468,7 +592,7 @@ class _TicketScreenState extends State<TicketScreen> {
                 ),
               ],
 
-              if (t.isBooked) ...[
+              if (t.isBookingFlow) ...[
                 const SizedBox(height: 10),
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
@@ -502,57 +626,6 @@ class _TicketScreenState extends State<TicketScreen> {
                   ? AppTheme.mono(fontSize: 13, color: valueColor ?? AppColors.ink)
                   : TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: valueColor ?? AppColors.ink),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryRow(ActiveTicket h) {
-    final completed = h.statusParkir == 'selesai';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(h.namaLokasi, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text(
-                  '${h.platFormatted} · Slot ${h.kodeSlot}',
-                  style: AppTheme.mono(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.ink2),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                completed ? Formatters.rupiah(h.biayaTotal) : 'Cancelled',
-                style: AppTheme.mono(
-                  fontSize: 12,
-                  color: completed ? AppColors.ink : AppColors.inkMuted,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                completed ? 'Completed' : 'Cancelled',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: completed ? AppColors.greenText : AppColors.inkMuted,
-                ),
-              ),
-            ],
           ),
         ],
       ),

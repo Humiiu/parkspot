@@ -7,6 +7,7 @@ use App\Services\FirebaseService;
 use App\Services\MasterDataService;
 use App\Services\ParkingService;
 use App\Services\ShiftService;
+use App\Services\TransactionHistoryService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,8 @@ class AdminWebController extends Controller
         protected FirebaseService $firebase,
         protected ParkingService $parkingService,
         protected MasterDataService $masterData,
-        protected ShiftService $shiftService
+        protected ShiftService $shiftService,
+        protected TransactionHistoryService $transactionHistory
     ) {}
 
     protected function currentUser(): array
@@ -546,6 +548,31 @@ class AdminWebController extends Controller
         }
         return redirect()->route('admin.shift', ['lokasi' => $validated['id_lokasi']])
             ->with('success', $res['message']);
+    }
+
+    // ===================== D5. RIWAYAT TRANSAKSI PARKIR & KEUANGAN (TERPISAH DARI LOG AKTIVITAS) =====================
+    public function showTransactions(Request $request): View
+    {
+        $filters = [
+            'lokasi' => $request->query('lokasi', 'ALL'),
+            'tanggal_mulai' => trim((string)$request->query('tanggal_mulai', '')),
+            'tanggal_selesai' => trim((string)$request->query('tanggal_selesai', '')),
+            'status_parkir' => $request->query('status', 'ALL'),
+            'metode_bayar' => $request->query('metode', 'ALL'),
+            'q' => trim((string)$request->query('q', '')),
+            'limit' => 120,
+        ];
+
+        $result = $this->transactionHistory->query($filters);
+
+        return view('admin.transactions', [
+            'user' => $this->currentUser(),
+            'locations' => $result['locations'],
+            'transactions' => $result['items'],
+            'totalMatched' => $result['total_matched'],
+            'summary' => $result['summary'],
+            'filters' => $filters,
+        ]);
     }
 
     // ===================== D4. LOG AKTIVITAS (READ-ONLY MURNI TANPA CSV) =====================

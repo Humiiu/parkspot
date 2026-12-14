@@ -272,14 +272,19 @@ class ActiveTicket {
   final String platNomorClean;
   final String platFormatted;
   final String jenisKendaraan;
-  final String statusParkir; // booked | parkir | selesai | batal
+  final String statusParkir; // menunggu_bayar | booked | parkir | selesai | batal
   final String statusBayar; // belum_bayar | lunas_qris | lunas_tunai
+  final String metodeBayar;
+  final String alasanBatal;
+  final String paymentExpiresAt;
+  final int? paymentRemainingSeconds;
   final String waktuBookingMulai;
   final String waktuBookingSelesai;
   final String bufferSelesai;
   final String waktuMasuk;
   final String waktuKeluar;
   final String relocatedFrom;
+  final int durasiJam;
   final int biayaTotal;
   final int nominalBayarQris;
   final int bufferBookingMenit;
@@ -297,19 +302,26 @@ class ActiveTicket {
     required this.jenisKendaraan,
     required this.statusParkir,
     required this.statusBayar,
+    this.metodeBayar = '',
+    this.alasanBatal = '',
+    this.paymentExpiresAt = '',
+    this.paymentRemainingSeconds,
     required this.waktuBookingMulai,
     required this.waktuBookingSelesai,
     required this.bufferSelesai,
     required this.waktuMasuk,
     required this.waktuKeluar,
     required this.relocatedFrom,
+    this.durasiJam = 0,
     required this.biayaTotal,
     required this.nominalBayarQris,
     required this.bufferBookingMenit,
     this.bill,
   });
 
+  bool get isPendingPayment => statusParkir == 'menunggu_bayar';
   bool get isBooked => statusParkir == 'booked';
+  bool get isBookingFlow => isPendingPayment || isBooked;
   bool get isParked => statusParkir == 'parkir';
   bool get isRelocated => relocatedFrom.isNotEmpty;
   int get remainingDue => bill?.sisaTagihan ?? (biayaTotal - nominalBayarQris).clamp(0, 1 << 30);
@@ -328,12 +340,19 @@ class ActiveTicket {
       jenisKendaraan: (json['jenis_kendaraan'] ?? 'mobil').toString(),
       statusParkir: (json['status_parkir'] ?? '').toString(),
       statusBayar: (json['status_bayar'] ?? 'belum_bayar').toString(),
+      metodeBayar: (json['metode_bayar'] ?? '').toString(),
+      alasanBatal: (json['alasan_batal'] ?? '').toString(),
+      paymentExpiresAt: (json['payment_expires_at'] ?? '').toString(),
+      paymentRemainingSeconds: json['payment_remaining_seconds'] is num
+          ? (json['payment_remaining_seconds'] as num).toInt()
+          : null,
       waktuBookingMulai: (json['waktu_booking_mulai'] ?? '').toString(),
       waktuBookingSelesai: (json['waktu_booking_selesai'] ?? '').toString(),
       bufferSelesai: (json['buffer_selesai'] ?? '').toString(),
       waktuMasuk: (json['waktu_masuk'] ?? '').toString(),
       waktuKeluar: (json['waktu_keluar'] ?? '').toString(),
       relocatedFrom: (json['relocated_from'] ?? '').toString(),
+      durasiJam: _asInt(json['durasi_jam'], 0),
       biayaTotal: _asInt(json['biaya_total'], 0),
       nominalBayarQris: _asInt(json['nominal_bayar_qris'], 0),
       bufferBookingMenit: _asInt(json['buffer_booking_menit'], 30),

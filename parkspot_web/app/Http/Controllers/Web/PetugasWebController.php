@@ -8,6 +8,7 @@ use App\Services\MidtransService;
 use App\Services\ParkingService;
 use App\Services\ReceiptService;
 use App\Services\ShiftService;
+use App\Services\TransactionHistoryService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,8 @@ class PetugasWebController extends Controller
         protected ShiftService $shiftService,
         protected ParkingService $parkingService,
         protected ReceiptService $receiptService,
-        protected MidtransService $midtrans
+        protected MidtransService $midtrans,
+        protected TransactionHistoryService $transactionHistory
     ) {}
 
     protected function currentUser(): array
@@ -316,15 +318,31 @@ class PetugasWebController extends Controller
         $validated = $request->validate([
             'query' => 'required|string|max:80',
             'metode_bayar' => 'required|in:tunai,qris',
+            'uang_diterima' => 'nullable|numeric|min:0',
         ]);
 
         $user = $this->currentUser();
+        $lokasiId = $user['assigned_id_lokasi'];
+        $uangDiterima = $request->filled('uang_diterima') ? (int)$validated['uang_diterima'] : null;
+
+        // Untuk pembayaran tunai di pos kasir, pastikan uang tunai diterima telah diinput & mencukupi tagihan
+        if ($validated['metode_bayar'] === 'tunai') {
+            $found = $this->parkingService->findActiveParking($lokasiId, $validated['query']);
+            if ($found && ($found['status_parkir'] ?? '') === 'parkir') {
+                $bill = $this->parkingService->calculateBill($lokasiId, $found);
+                if ($bill['sisa_tagihan'] > 0 && $uangDiterima === null) {
+                    return back()->withInput()->with('error', 'Enter the cash amount received before confirming check-out. Slot remains occupied until payment is settled.');
+                }
+            }
+        }
+
         $res = $this->parkingService->processGateOut(
-            $user['assigned_id_lokasi'],
+            $lokasiId,
             $validated['query'],
             $validated['metode_bayar'],
             $user,
-            $shift['id_shift']
+            $shift['id_shift'],
+            $uangDiterima
         );
 
         if (!$res['success']) {
@@ -334,6 +352,47 @@ class PetugasWebController extends Controller
         session(['last_exit_id' => $res['data']['id_parkir']]);
         return redirect()->route('pos.gate_out', ['preview' => $res['data']['id_parkir']])
             ->with('success', $res['message']);
+    }
+
+    // ===================== A2c. RIWAYAT TRANSAKSI SHIFT (TERPISAH DARI GATE IN / GATE OUT) =====================
+    public function showHistory(Request $request): View|RedirectResponse
+    {
+        $user = $this->currentUser();
+        $this->prefetchPosLocation($user['assigned_id_lokasi'] ?? '');
+        $shift = $this->ensureActiveShift();
+        if (!$shift) {
+            return redirect()->route('pos.shift')->with('error', 'Please open your shift first.');
+        }
+
+        $lokasiId = $user['assigned_id_lokasi'];
+        $lokasi = $this->firebase->get("master_lokasi/{$lokasiId}") ?? [];
+        $jadwal = !empty($shift['id_jadwal'])
+            ? ($this->firebase->get("master_jadwal_shift/{$lokasiId}/{$shift['id_jadwal']}") ?? [])
+            : [];
+
+        $direction = in_array($request->query('tab'), ['all', 'entries', 'exits'], true)
+            ? (string)$request->query('tab')
+            : 'all';
+        $search = trim((string)$request->query('q', ''));
+
+        $result = $this->transactionHistory->query([
+            'lokasi' => $lokasiId,
+            'shift_id' => $shift['id_shift'],
+            'direction' => $direction,
+            'q' => $search,
+            'limit' => 100,
+        ]);
+
+        return view('pos.history', [
+            'user' => $user,
+            'lokasi' => $lokasi,
+            'shift' => $shift,
+            'jadwal' => $jadwal,
+            'direction' => $direction,
+            'search' => $search,
+            'transactions' => $result['items'],
+            'totalMatched' => $result['total_matched'],
+        ]);
     }
 
     // ===================== A3. TUTUP SHIFT (BLIND CASH CLOSING) =====================

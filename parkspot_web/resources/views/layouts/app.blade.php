@@ -21,17 +21,20 @@
         $navItems = match ($role) {
             'petugas' => [
                 ['label' => 'Gate POS', 'route' => 'pos.gate_in', 'active' => request()->routeIs('pos.gate_in', 'pos.gate_out')],
+                ['label' => 'History', 'route' => 'pos.history', 'active' => request()->routeIs('pos.history')],
                 ['label' => 'Parking Map', 'route' => 'pos.denah', 'active' => request()->routeIs('pos.denah')],
                 ['label' => 'Close Shift', 'route' => 'pos.close_shift', 'active' => request()->routeIs('pos.close_shift')],
             ],
             'admin' => [
                 ['label' => 'Parking Map', 'route' => 'admin.denah', 'active' => request()->routeIs('admin.denah')],
+                ['label' => 'Transactions', 'route' => 'admin.transactions', 'active' => request()->routeIs('admin.transactions')],
                 ['label' => 'Master Data', 'route' => 'admin.master', 'active' => request()->routeIs('admin.master*')],
                 ['label' => 'Shifts', 'route' => 'admin.shift', 'active' => request()->routeIs('admin.shift*')],
                 ['label' => 'Activity Log', 'route' => 'admin.logs', 'active' => request()->routeIs('admin.logs')],
             ],
             'owner' => [
                 ['label' => 'Reports', 'route' => 'owner.rekap', 'active' => request()->routeIs('owner.rekap*')],
+                ['label' => 'Transactions', 'route' => 'owner.transactions', 'active' => request()->routeIs('owner.transactions')],
                 ['label' => 'Shifts', 'route' => 'owner.shift', 'active' => request()->routeIs('owner.shift*')],
             ],
             default => [],

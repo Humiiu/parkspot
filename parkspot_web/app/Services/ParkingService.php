@@ -7,6 +7,8 @@ use Illuminate\Support\Str;
 
 class ParkingService
 {
+    public const BOOKING_PAYMENT_TIMEOUT_MINUTES = 10;
+
     public function __construct(
         protected FirebaseService $firebase,
         protected ShiftService $shiftService
@@ -14,8 +16,9 @@ class ParkingService
 
     /**
      * On-Demand Lazy Sync (Bebas Cron Windows):
-     * 1. Batalkan otomatis booking yang lewat > 15 menit tidak hadir (UJI-08).
-     * 2. Nyalakan lampu slot jadi ORANYE saat H-30 menit sebelum jadwal datang (UJI-05).
+     * 1. Batalkan otomatis booking yang belum dibayar melewati batas waktu bayar (10 menit) -> slot tidak pernah mubazir.
+     * 2. Batalkan otomatis booking lunas yang lewat > 15 menit tidak hadir (UJI-08).
+     * 3. Nyalakan lampu slot jadi ORANYE saat H-30 menit sebelum jadwal datang HANYA untuk booking yang sudah lunas (UJI-05).
      */
     public function syncLocationState(string $idLokasi, bool $force = false): array
     {
@@ -28,19 +31,77 @@ class ParkingService
             }
         }
         if (!$forceRefresh && \Illuminate\Support\Facades\Cache::has($syncKey)) {
-            return ['cancelled' => 0, 'activated_orange' => 0, 'throttled' => true];
+            return ['cancelled' => 0, 'expired_unpaid' => 0, 'activated_orange' => 0, 'throttled' => true];
         }
 
         $now = Carbon::now('Asia/Jakarta');
         $transactions = $this->firebase->get("trx_parkir/{$idLokasi}") ?? [];
         $slots = $this->firebase->get("master_slot_parkir/{$idLokasi}") ?? [];
         $cancelled = 0;
+        $expiredUnpaid = 0;
         $activatedOrange = 0;
 
         foreach ($transactions as $idParkir => $trx) {
-            if (!is_array($trx) || ($trx['status_parkir'] ?? '') !== 'booked') {
+            if (!is_array($trx)) {
                 continue;
             }
+            $statusParkir = $trx['status_parkir'] ?? '';
+            if (!in_array($statusParkir, ['menunggu_bayar', 'booked'], true)) {
+                continue;
+            }
+
+            $slotId = $trx['id_slot'] ?? '';
+            $plat = $trx['plat_nomor_clean'] ?? '';
+
+            // 1. Booking belum bayar (menunggu_bayar): batalkan otomatis jika lewat batas waktu bayar (10 menit)
+            if ($statusParkir === 'menunggu_bayar') {
+                $expiresRaw = $trx['payment_expires_at'] ?? '';
+                try {
+                    $expiresAt = $expiresRaw !== ''
+                        ? Carbon::parse($expiresRaw, 'Asia/Jakarta')
+                        : Carbon::parse($trx['created_at'] ?? ($trx['waktu_booking_mulai'] ?? $now->toIso8601String()), 'Asia/Jakarta')
+                            ->addMinutes(self::BOOKING_PAYMENT_TIMEOUT_MINUTES);
+                } catch (\Throwable) {
+                    $expiresAt = $now->copy()->subMinute();
+                }
+
+                if ($now->greaterThan($expiresAt)) {
+                    $batch = [
+                        "trx_parkir/{$idLokasi}/{$idParkir}/status_parkir" => 'batal',
+                        "trx_parkir/{$idLokasi}/{$idParkir}/alasan_batal" => 'payment_timeout',
+                        "trx_parkir/{$idLokasi}/{$idParkir}/waktu_keluar" => $now->toIso8601String(),
+                    ];
+
+                    if (
+                        $slotId !== '' &&
+                        isset($slots[$slotId]) &&
+                        ($slots[$slotId]['status_lampu'] ?? '') === 'oranye' &&
+                        ($slots[$slotId]['plat_nomor_terisi'] ?? '') === $plat
+                    ) {
+                        $batch["master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu"] = 'hijau';
+                        $batch["master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi"] = '';
+                    }
+
+                    if ($plat !== '') {
+                        $activeIdx = $this->firebase->get("idx_active_plate/{$plat}");
+                        if (is_array($activeIdx) && ($activeIdx['id_parkir'] ?? '') === $idParkir) {
+                            $batch["idx_active_plate/{$plat}"] = null;
+                        }
+                    }
+
+                    $expLog = $this->firebase->buildLogEntry($idLokasi, 'SYSTEM', 'BOOKING_EXPIRED', [
+                        'pesan' => "Unpaid booking {$idParkir} (" . FirebaseService::formatPlate($plat) . " · {$slotId}) auto-expired after payment timeout",
+                        'id_parkir' => $idParkir,
+                    ]);
+                    $batch[$expLog['path']] = $expLog['data'];
+
+                    $this->firebase->patchRoot($batch);
+                    $expiredUnpaid++;
+                }
+                continue;
+            }
+
+            // 2. Booking resmi (booked — sudah bayar QRIS)
             if (empty($trx['waktu_booking_mulai'])) {
                 continue;
             }
@@ -51,8 +112,7 @@ class ParkingService
                 continue;
             }
 
-            $slotId = $trx['id_slot'] ?? '';
-            $plat = $trx['plat_nomor_clean'] ?? '';
+            $isPaidBooking = ($trx['status_bayar'] ?? '') === 'lunas_qris' || (int)($trx['nominal_bayar_qris'] ?? 0) > 0;
             $deadline = $bookingStart->copy()->addMinutes(15);
             $orangeWindow = $bookingStart->copy()->subMinutes(30);
 
@@ -60,6 +120,7 @@ class ParkingService
             if ($now->greaterThan($deadline)) {
                 $this->firebase->update("trx_parkir/{$idLokasi}/{$idParkir}", [
                     'status_parkir' => 'batal',
+                    'alasan_batal' => 'no_show',
                     'waktu_keluar' => $now->toIso8601String(),
                 ]);
 
@@ -88,8 +149,8 @@ class ParkingService
                     'id_parkir' => $idParkir,
                 ]);
                 $cancelled++;
-            } elseif ($now->greaterThanOrEqualTo($orangeWindow)) {
-                // UJI-05: H-30 menit -> nyalakan lampu ORANYE jika slot masih hijau
+            } elseif ($isPaidBooking && $now->greaterThanOrEqualTo($orangeWindow)) {
+                // UJI-05: H-30 menit -> nyalakan lampu ORANYE jika booking sudah lunas & slot masih hijau
                 if ($slotId !== '' && isset($slots[$slotId]) && ($slots[$slotId]['status_lampu'] ?? '') === 'hijau') {
                     $this->firebase->update("master_slot_parkir/{$idLokasi}/{$slotId}", [
                         'status_lampu' => 'oranye',
@@ -101,7 +162,7 @@ class ParkingService
         }
 
         \Illuminate\Support\Facades\Cache::put($syncKey, true, 60);
-        return ['cancelled' => $cancelled, 'activated_orange' => $activatedOrange];
+        return ['cancelled' => $cancelled, 'expired_unpaid' => $expiredUnpaid, 'activated_orange' => $activatedOrange];
     }
 
     /**
@@ -312,17 +373,17 @@ class ParkingService
         $rawInput = trim($inputPelatAtauQr);
         $cleanPlate = FirebaseService::normalizePlate($rawInput);
 
-        // 1. Cek apakah input adalah ID Tiket Booking (BKG-...) atau pelat milik booking aktif
+        // 1. Cek apakah input adalah ID Tiket Booking (BKG-...) atau pelat milik booking aktif / menunggu_bayar
         $transactions = $this->firebase->get("trx_parkir/{$idLokasi}") ?? [];
         $activeBooking = null;
 
-        if (isset($transactions[$rawInput]) && ($transactions[$rawInput]['status_parkir'] ?? '') === 'booked') {
-            $activeBooking = $transactions[$rawInput];
+        if (isset($transactions[$rawInput]) && in_array($transactions[$rawInput]['status_parkir'] ?? '', ['booked', 'menunggu_bayar'], true)) {
+            $activeBooking = array_merge($transactions[$rawInput], ['id_parkir' => $transactions[$rawInput]['id_parkir'] ?? $rawInput]);
         } else {
             foreach ($transactions as $idTrx => $trx) {
                 if (
                     is_array($trx) &&
-                    ($trx['status_parkir'] ?? '') === 'booked' &&
+                    in_array($trx['status_parkir'] ?? '', ['booked', 'menunggu_bayar'], true) &&
                     ($trx['plat_nomor_clean'] ?? '') === $cleanPlate
                 ) {
                     $activeBooking = array_merge($trx, ['id_parkir' => $trx['id_parkir'] ?? $idTrx]);
@@ -334,6 +395,15 @@ class ParkingService
         // JALUR A: KENDARAAN BOOKING MEMBER TIBA DI GERBANG MASUK
         if ($activeBooking) {
             $idParkir = $activeBooking['id_parkir'];
+            $isUnpaidBooking = ($activeBooking['status_parkir'] ?? '') === 'menunggu_bayar'
+                || (($activeBooking['status_bayar'] ?? '') === 'belum_bayar' && (int)($activeBooking['nominal_bayar_qris'] ?? 0) <= 0);
+            if ($isUnpaidBooking) {
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => "Booking {$idParkir} has not been paid yet. Complete QRIS booking payment first before entering the gate.",
+                ];
+            }
             $platBooking = $activeBooking['plat_nomor_clean'];
             $slotId = $activeBooking['id_slot'];
             $slotData = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$slotId}");
@@ -617,7 +687,8 @@ class ParkingService
         string $queryTiketAtauPelat,
         string $metodeBayarSisa,
         array $petugasUser,
-        string $idShiftKeluar
+        string $idShiftKeluar,
+        ?int $uangDiterima = null
     ): array {
         if (($petugasUser['role'] ?? '') === 'petugas' && ($petugasUser['assigned_id_lokasi'] ?? '') !== $idLokasi) {
             return ['success' => false, 'status' => 403, 'message' => 'Staff can only process check-outs at their assigned location.'];
@@ -643,6 +714,7 @@ class ParkingService
         $qrisMasukShift = $bill['nominal_bayar_qris'];
         $statusBayarAkhir = 'lunas_qris';
         $metodeAkhir = 'qris';
+        $kembalianTunai = 0;
 
         if ($sisa > 0) {
             if ($metodeSisa === 'qris') {
@@ -653,7 +725,18 @@ class ParkingService
                 ];
             }
 
+            if ($uangDiterima !== null && $uangDiterima < $sisa) {
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => 'Insufficient cash received (Rp ' . number_format($uangDiterima, 0, ',', '.')
+                        . ' of Rp ' . number_format($sisa, 0, ',', '.')
+                        . '). Slot remains occupied until payment is completed.',
+                ];
+            }
+
             $tunaiMasukShift = $sisa;
+            $kembalianTunai = $uangDiterima !== null ? max(0, $uangDiterima - $sisa) : 0;
             $statusBayarAkhir = 'lunas_tunai';
             $metodeAkhir = $bill['nominal_bayar_qris'] > 0 ? 'qris+tunai' : 'tunai';
         }
@@ -674,6 +757,10 @@ class ParkingService
             'status_parkir' => 'selesai',
             'is_snapshot_locked' => true,
         ];
+        if ($sisa > 0 && $uangDiterima !== null) {
+            $updateTrx['uang_diterima_tunai'] = $uangDiterima;
+            $updateTrx['kembalian_tunai'] = $kembalianTunai;
+        }
 
         $batch = [];
         foreach ($updateTrx as $field => $val) {
@@ -738,18 +825,18 @@ class ParkingService
             return ['success' => false, 'status' => 422, 'message' => 'Invalid license plate.'];
         }
 
-        // Cek apakah pelat sedang parkir atau dibooking
+        // Cek apakah pelat sedang parkir atau memiliki booking aktif/menunggu bayar
         $activePlate = $this->firebase->get("idx_active_plate/{$cleanPlate}");
-        if (is_array($activePlate) && in_array($activePlate['status'] ?? '', ['parkir', 'booked'], true)) {
+        if (is_array($activePlate) && in_array($activePlate['status'] ?? '', ['parkir', 'booked', 'menunggu_bayar'], true)) {
             return ['success' => false, 'status' => 409, 'message' => 'This license plate is already parked or has an active booking.'];
         }
 
-        // UJI-20: Maksimal 1 booking aktif per akun member
+        // UJI-20: Maksimal 1 booking aktif / menunggu bayar per akun member
         $allLocations = array_keys($this->firebase->get('master_lokasi') ?? [$idLokasi => true]);
         foreach ($allLocations as $locKey) {
             $locTrx = $this->firebase->get("trx_parkir/{$locKey}") ?? [];
             foreach ($locTrx as $t) {
-                if (is_array($t) && ($t['id_user'] ?? '') === $idUser && ($t['status_parkir'] ?? '') === 'booked') {
+                if (is_array($t) && ($t['id_user'] ?? '') === $idUser && in_array($t['status_parkir'] ?? '', ['booked', 'menunggu_bayar'], true)) {
                     return ['success' => false, 'status' => 409, 'message' => 'You already have an active booking. Complete or cancel it before creating another.'];
                 }
             }
@@ -804,6 +891,7 @@ class ParkingService
 
         $tarif = $this->getTariff($idLokasi, $jenisKendaraan);
         $now = Carbon::now('Asia/Jakarta');
+        $paymentExpiresAt = $now->copy()->addMinutes(self::BOOKING_PAYMENT_TIMEOUT_MINUTES);
         $idParkir = 'BKG-' . $now->format('Ymd') . '-' . strtoupper(Str::random(5));
 
         $bookingData = [
@@ -814,6 +902,8 @@ class ParkingService
             'jenis_kendaraan' => strtolower($jenisKendaraan) === 'motor' ? 'motor' : 'mobil',
             'id_user' => $idUser,
             'guest_token' => Str::random(32),
+            'created_at' => $now->toIso8601String(),
+            'payment_expires_at' => $paymentExpiresAt->toIso8601String(),
             'waktu_booking_mulai' => $start->toIso8601String(),
             'waktu_booking_selesai' => $end->toIso8601String(),
             'buffer_selesai' => $bufferEnd->toIso8601String(),
@@ -828,32 +918,25 @@ class ParkingService
             'nominal_bayar_qris' => 0,
             'id_shift_masuk' => '',
             'id_shift_keluar' => '',
-            'status_parkir' => 'booked',
+            'status_parkir' => 'menunggu_bayar',
+            'alasan_batal' => '',
             'reprint_count' => 0,
             'is_snapshot_locked' => false,
             'relocated_from' => '',
         ];
 
+        // Payment-First (Opsi A): slot TETAP HIJAU sampai QRIS booking terkonfirmasi lunas agar tidak mubazir!
         $batch = [
             "trx_parkir/{$idLokasi}/{$idParkir}" => $bookingData,
             "idx_active_plate/{$cleanPlate}" => [
                 'id_lokasi' => $idLokasi,
                 'id_parkir' => $idParkir,
-                'status' => 'booked',
+                'status' => 'menunggu_bayar',
             ],
         ];
 
-        // Jika H-30 menit sudah tercapai -> langsung nyalakan oranye
-        if ($now->greaterThanOrEqualTo($start->copy()->subMinutes(30))) {
-            $slotNow = $this->firebase->get("master_slot_parkir/{$idLokasi}/{$slotId}");
-            if (($slotNow['status_lampu'] ?? '') === 'hijau') {
-                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu"] = 'oranye';
-                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi"] = $cleanPlate;
-            }
-        }
-
         $bookLog = $this->firebase->buildLogEntry($idLokasi, $idUser, 'BOOKING_CREATE', [
-            'pesan' => "Booked slot {$slotId} for " . FirebaseService::formatPlate($cleanPlate) . " ({$start->format('H:i')}–{$end->format('H:i')}, +{$bufferMenit}m buffer)",
+            'pesan' => "Created pending booking {$idParkir} for " . FirebaseService::formatPlate($cleanPlate) . " (Slot {$slotId}, {$start->format('H:i')}–{$end->format('H:i')}, pay within " . self::BOOKING_PAYMENT_TIMEOUT_MINUTES . "m)",
             'id_parkir' => $idParkir,
         ]);
         $batch[$bookLog['path']] = $bookLog['data'];
@@ -863,7 +946,7 @@ class ParkingService
         return [
             'success' => true,
             'status' => 201,
-            'message' => "Slot {$slotId} booked with a {$bufferMenit}-minute buffer.",
+            'message' => "Booking created for Slot {$slotId}. Complete QRIS payment within " . self::BOOKING_PAYMENT_TIMEOUT_MINUTES . " minutes to lock the slot.",
             'data' => $bookingData,
         ];
     }
@@ -951,10 +1034,12 @@ class ParkingService
 
         $now = Carbon::now('Asia/Jakarta');
         $akumulasiQris = (int)($trx['nominal_bayar_qris'] ?? 0) + max(0, $nominalDibayar);
+        $wasPendingBooking = ($trx['status_parkir'] ?? '') === 'menunggu_bayar';
+        $isBookingTx = $wasPendingBooking || ($trx['status_parkir'] ?? '') === 'booked';
 
         $update = [
             'status_bayar' => 'lunas_qris',
-            'metode_bayar' => ($trx['status_parkir'] ?? '') === 'booked' ? 'booking_qris' : 'qris',
+            'metode_bayar' => $isBookingTx ? 'booking_qris' : 'qris',
             'waktu_bayar_qris' => $now->toIso8601String(),
             'nominal_bayar_qris' => $akumulasiQris,
             'last_qris_order_id' => '',
@@ -966,6 +1051,69 @@ class ParkingService
         }
 
         $batch = [];
+
+        // Payment-First (Opsi A): promosikan menunggu_bayar -> booked & kunci slot resmi saat QRIS lunas
+        if ($wasPendingBooking) {
+            $slotId = (string)($trx['id_slot'] ?? '');
+            $plat = (string)($trx['plat_nomor_clean'] ?? '');
+            $relocatedFrom = '';
+
+            $transactions = $this->firebase->get("trx_parkir/{$idLokasi}") ?? [];
+            unset($transactions[$idParkir]);
+
+            $start = !empty($trx['waktu_booking_mulai'])
+                ? Carbon::parse($trx['waktu_booking_mulai'], 'Asia/Jakarta')
+                : $now;
+            $bufferEnd = !empty($trx['buffer_selesai'])
+                ? Carbon::parse($trx['buffer_selesai'], 'Asia/Jakarta')
+                : $start->copy()->addHours(max(1, (int)($trx['durasi_jam'] ?? 2)))->addMinutes(30);
+
+            $inOrangeWindow = $now->greaterThanOrEqualTo($start->copy()->subMinutes(30));
+            $slotNow = $slotId !== '' ? $this->firebase->get("master_slot_parkir/{$idLokasi}/{$slotId}") : null;
+            $slotTakenPhysically = $inOrangeWindow && is_array($slotNow)
+                && ($slotNow['status_lampu'] ?? 'hijau') !== 'hijau'
+                && ($slotNow['plat_nomor_terisi'] ?? '') !== $plat;
+            $slotConflict = $slotId === ''
+                || $this->hasScheduleConflict($slotId, $start, $bufferEnd, $transactions)
+                || $slotTakenPhysically;
+
+            if ($slotConflict) {
+                $replacement = $this->findNearestAvailableSlot(
+                    $idLokasi,
+                    $trx['jenis_kendaraan'] ?? 'mobil',
+                    $start,
+                    $bufferEnd,
+                    is_array($slotNow) ? ($slotNow['id_zona'] ?? null) : null
+                ) ?? $this->findNearestAvailableSlot($idLokasi, $trx['jenis_kendaraan'] ?? 'mobil', $start, $bufferEnd);
+
+                if ($replacement) {
+                    $relocatedFrom = $slotId;
+                    $slotId = $replacement['id_slot'];
+                    $slotNow = $replacement;
+                }
+            }
+
+            $update['status_parkir'] = 'booked';
+            $update['id_slot'] = $slotId;
+            $update['payment_expires_at'] = '';
+            if ($relocatedFrom !== '') {
+                $update['relocated_from'] = $relocatedFrom;
+            }
+
+            if ($plat !== '') {
+                $batch["idx_active_plate/{$plat}"] = [
+                    'id_lokasi' => $idLokasi,
+                    'id_parkir' => $idParkir,
+                    'status' => 'booked',
+                ];
+            }
+
+            if ($inOrangeWindow && $slotId !== '' && is_array($slotNow) && ($slotNow['status_lampu'] ?? '') === 'hijau') {
+                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/status_lampu"] = 'oranye';
+                $batch["master_slot_parkir/{$idLokasi}/{$slotId}/plat_nomor_terisi"] = $plat;
+            }
+        }
+
         foreach ($update as $field => $val) {
             $batch["trx_parkir/{$idLokasi}/{$idParkir}/{$field}"] = $val;
         }
@@ -977,6 +1125,7 @@ class ParkingService
 
         $qrisLog = $this->firebase->buildLogEntry($idLokasi, $trx['id_user'] ?: 'GUEST', 'QRIS_PAID', [
             'pesan' => "QRIS payment confirmed: Rp " . number_format($nominalDibayar, 0, ',', '.') . " for {$idParkir}"
+                . ($wasPendingBooking ? " (Slot {$update['id_slot']} locked)" : '')
                 . ($cleanOrderKey ? " ({$cleanOrderKey})" : ''),
             'id_parkir' => $idParkir,
             'order_id' => $cleanOrderKey ?? '',
@@ -1000,8 +1149,8 @@ class ParkingService
         if (($trx['id_user'] ?? '') !== $idUser) {
             return ['success' => false, 'status' => 403, 'message' => 'You are not allowed to cancel this booking.'];
         }
-        if (($trx['status_parkir'] ?? '') !== 'booked') {
-            return ['success' => false, 'status' => 422, 'message' => 'Only active bookings can be cancelled.'];
+        if (!in_array($trx['status_parkir'] ?? '', ['booked', 'menunggu_bayar'], true)) {
+            return ['success' => false, 'status' => 422, 'message' => 'Only active or pending bookings can be cancelled.'];
         }
 
         $now = Carbon::now('Asia/Jakarta');
@@ -1010,6 +1159,7 @@ class ParkingService
 
         $batch = [
             "trx_parkir/{$idLokasi}/{$idParkir}/status_parkir" => 'batal',
+            "trx_parkir/{$idLokasi}/{$idParkir}/alasan_batal" => 'cancelled_by_member',
             "trx_parkir/{$idLokasi}/{$idParkir}/waktu_keluar" => $now->toIso8601String(),
         ];
 

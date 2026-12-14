@@ -229,7 +229,11 @@ class _BookingScreenState extends State<BookingScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Slot booked! Complete QRIS payment in Active Ticket.')),
+        SnackBar(
+          content: Text(
+            'Booking created! Pay via QRIS within 10 minutes to lock Slot ${_selectedSlotId ?? ''}.',
+          ),
+        ),
       );
       Navigator.pop(context, true);
     } on ApiException catch (e) {

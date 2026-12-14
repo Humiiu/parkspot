@@ -169,11 +169,28 @@ class MobileApiTest extends TestCase
                 'jenis_kendaraan' => 'mobil',
             ])->assertStatus(409);
 
-            // 6. Active Ticket + QRIS Charge + Cross-User Protection + Sandbox Confirm
+            // 6. Active Ticket (Opsi A Payment-First: status awal menunggu_bayar & slot tetap HIJAU sebelum bayar!)
             $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/active-ticket")
                 ->assertStatus(200)
                 ->assertJsonPath('data.active_ticket.id_parkir', $bookingId)
-                ->assertJsonPath('data.active_ticket.status_parkir', 'booked');
+                ->assertJsonPath('data.active_ticket.status_parkir', 'menunggu_bayar');
+
+            $fbCheck = app(FirebaseService::class);
+            $fbCheck->setBypassCache(true);
+            $slotBeforePay = $fbCheck->get("master_slot_parkir/LOC_BXC/{$recommendedSlot}");
+            $this->assertSame('hijau', $slotBeforePay['status_lampu'] ?? null);
+            $fbCheck->setBypassCache(false);
+
+            // Booking yang belum dibayar wajib ditolak masuk di Gate In
+            $unpaidGateIn = app(\App\Services\ParkingService::class)->processGateIn(
+                'LOC_BXC',
+                $bookingId,
+                'mobil',
+                ['id_user' => 'USR_ADMIN', 'role' => 'admin'],
+                'SHF_TEST'
+            );
+            $this->assertFalse($unpaidGateIn['success']);
+            $this->assertSame(422, $unpaidGateIn['status']);
 
             // User 2 tidak boleh membuat QRIS untuk tiket milik User 1 (403)
             $this->withToken($token2)->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris")->assertStatus(403);
@@ -203,7 +220,7 @@ class MobileApiTest extends TestCase
                 'signature_key' => 'forged-signature',
             ])->assertStatus(403);
 
-            // Enable sandbox fallback explicitly for test confirmation + verify anti-double-count idempotency
+            // Enable sandbox fallback explicitly for test confirmation + verify promotion to booked & orange slot + anti-double-count idempotency
             config(['midtrans.allow_sandbox_fallback' => true]);
             $this->withToken($token1)->postJson("/api/v2/tickets/LOC_BXC/{$bookingId}/qris/check", [
                 'order_id' => $orderId,
@@ -211,12 +228,22 @@ class MobileApiTest extends TestCase
                 'simulate' => true,
             ])->assertStatus(200)->assertJsonPath('paid', true);
 
+            // Setelah lunas QRIS -> status menjadi booked & slot menyala oranye (karena dalam jendela H-30 menit)
+            $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/active-ticket")
+                ->assertStatus(200)
+                ->assertJsonPath('data.active_ticket.status_parkir', 'booked');
+
+            $fbCheck->setBypassCache(true);
+            $slotAfterPay = $fbCheck->get("master_slot_parkir/LOC_BXC/{$recommendedSlot}");
+            $this->assertSame('oranye', $slotAfterPay['status_lampu'] ?? null);
+            $fbCheck->setBypassCache(false);
+
             $dup = app(\App\Services\ParkingService::class)->markQrisPaid('LOC_BXC', $bookingId, $grossAmount, $orderId);
             $this->assertTrue($dup['duplicate'] ?? false);
             $this->assertSame($grossAmount, (int)($dup['data']['nominal_bayar_qris'] ?? 0));
             config(['midtrans.allow_sandbox_fallback' => false]);
 
-            // 7. Cancel booking cleanly
+            // 7. Cancel booking cleanly + cek endpoint khusus riwayat transaksi Member
             $this->withToken($token1)->postJson("/api/v2/bookings/LOC_BXC/{$bookingId}/cancel", [
                 'id_user' => $user1Id,
             ])->assertStatus(200)->assertJsonPath('success', true);
@@ -224,6 +251,11 @@ class MobileApiTest extends TestCase
             $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/active-ticket")
                 ->assertStatus(200)
                 ->assertJsonPath('data.active_ticket', null);
+
+            $this->withToken($token1)->getJson("/api/v2/users/{$user1Id}/transactions")
+                ->assertStatus(200)
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('data.transactions.0.id_parkir', $bookingId);
 
             // 8. Staff NFC Open Shift via unregistered card returns 404 English message
             $this->postJson('/api/v2/shift/nfc-open', [

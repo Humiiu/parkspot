@@ -42,6 +42,8 @@ Route::prefix('pos')->name('pos.')->middleware('parkspot.role:petugas')->group(f
     Route::get('/gate-out', [PetugasWebController::class, 'showGateOut'])->name('gate_out');
     Route::post('/gate-out', [PetugasWebController::class, 'processGateOut'])->name('gate_out.post');
 
+    Route::get('/history', [PetugasWebController::class, 'showHistory'])->name('history');
+
     Route::get('/close-shift', [PetugasWebController::class, 'showCloseShift'])->name('close_shift');
     Route::post('/close-shift', [PetugasWebController::class, 'closeShift'])->name('close_shift.post');
 
@@ -51,6 +53,7 @@ Route::prefix('pos')->name('pos.')->middleware('parkspot.role:petugas')->group(f
 // ===================== ROLE 4: WEB ADMIN (D1, D2, D3, D4) =====================
 Route::prefix('admin')->name('admin.')->middleware('parkspot.role:admin')->group(function () {
     Route::get('/denah', [AdminWebController::class, 'showDenah'])->name('denah');
+    Route::get('/transactions', [AdminWebController::class, 'showTransactions'])->name('transactions');
 
     Route::get('/master', [AdminWebController::class, 'showMaster'])->name('master');
     Route::post('/master/lokasi', [AdminWebController::class, 'saveLokasi'])->name('master.lokasi');
@@ -79,6 +82,7 @@ Route::prefix('owner')->name('owner.')->middleware('parkspot.role:owner')->group
     Route::get('/rekap', [OwnerWebController::class, 'showRekap'])->name('rekap');
     Route::get('/rekap/pdf', [OwnerWebController::class, 'exportPdf'])->name('rekap.pdf');
     Route::get('/rekap/excel', [OwnerWebController::class, 'exportExcel'])->name('rekap.excel');
+    Route::get('/transactions', [OwnerWebController::class, 'showTransactions'])->name('transactions');
 
     Route::get('/shift', [OwnerWebController::class, 'showShift'])->name('shift');
     Route::post('/shift/jadwal', [OwnerWebController::class, 'saveJadwal'])->name('shift.jadwal');

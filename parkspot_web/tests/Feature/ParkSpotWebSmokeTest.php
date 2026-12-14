@@ -55,6 +55,7 @@ class ParkSpotWebSmokeTest extends TestCase
             ])->assertRedirect(route('admin.denah'));
 
             $this->get(route('admin.denah'))->assertStatus(200)->assertSee('Parking Map');
+            $this->get(route('admin.transactions'))->assertStatus(200)->assertSee('Transaction History')->assertSee('Transaction Ledger');
             $this->get(route('admin.master', ['tab' => 'lokasi-tarif']))->assertStatus(200)->assertSee('Locations &amp; Rates', false);
             $this->get(route('admin.master', ['tab' => 'area-slot']))->assertStatus(200)->assertSee('Areas / Floors');
             $this->get(route('admin.master', ['tab' => 'kendaraan']))->assertStatus(200)->assertSee('Vehicles');
@@ -149,6 +150,7 @@ class ParkSpotWebSmokeTest extends TestCase
             // Cek semua halaman POS + role guard
             $this->get(route('pos.gate_in'))->assertStatus(200)->assertSee('Vehicle Check-In');
             $this->get(route('pos.gate_out'))->assertStatus(200)->assertSee('Vehicle Check-Out')->assertDontSee('Contoh uji cepat');
+            $this->get(route('pos.history'))->assertStatus(200)->assertSee('Shift Transaction History');
             $this->get(route('pos.denah'))->assertStatus(200)->assertSee('Parking Map');
             $this->get(route('pos.close_shift'))->assertStatus(200)->assertSee('Shift Summary');
             $this->get(route('admin.denah'))->assertRedirect(route('pos.gate_in'))->assertSessionHas('error');
@@ -190,16 +192,34 @@ class ParkSpotWebSmokeTest extends TestCase
             $pdfKarcis->assertStatus(200);
             $this->assertStringContainsString('application/pdf', (string)$pdfKarcis->headers->get('content-type'));
 
-            // 8. Uji anti-fraud Gate Out: sisa tagihan > 0 tidak boleh ditandai QRIS manual oleh petugas
+            // 8. Uji anti-fraud Gate Out: sisa tagihan > 0 tidak boleh ditandai QRIS manual atau tunai kurang/kosong
             $this->post(route('pos.gate_out.post'), [
                 'query' => $idParkir,
                 'metode_bayar' => 'qris',
             ])->assertSessionHas('error');
 
-            // Proses Gate Out tunai (UJI-06) + cek UJI-11 (karcis selesai ditolak di Guest)
             $this->post(route('pos.gate_out.post'), [
                 'query' => $idParkir,
                 'metode_bayar' => 'tunai',
+            ])->assertSessionHas('error');
+
+            $this->post(route('pos.gate_out.post'), [
+                'query' => $idParkir,
+                'metode_bayar' => 'tunai',
+                'uang_diterima' => 1000,
+            ])->assertSessionHas('error');
+
+            // Pastikan slot tetap MERAH (tidak boleh kembali hijau sebelum pembayaran selesai!)
+            $fb->setBypassCache(true);
+            $slotWhileUnpaid = $fb->get("master_slot_parkir/LOC_BXC/{$usedSlotId}");
+            $this->assertSame('merah', $slotWhileUnpaid['status_lampu'] ?? null);
+            $fb->setBypassCache(false);
+
+            // Proses Gate Out tunai dengan nominal cukup (UJI-06) + cek UJI-11 (karcis selesai ditolak di Guest)
+            $this->post(route('pos.gate_out.post'), [
+                'query' => $idParkir,
+                'metode_bayar' => 'tunai',
+                'uang_diterima' => 5000,
             ])->assertSessionHas('success');
 
             $this->get($guestBase . '?t=' . $token)->assertStatus(403);
@@ -223,6 +243,11 @@ class ParkSpotWebSmokeTest extends TestCase
             $this->get(route('owner.rekap', ['tanggal_mulai' => $today, 'tanggal_selesai' => $today]))
                 ->assertStatus(200)
                 ->assertSee('Revenue Report');
+
+            $this->get(route('owner.transactions'))
+                ->assertStatus(200)
+                ->assertSee('Transaction History')
+                ->assertSee('Transaction Ledger');
 
             $this->get(route('owner.shift'))->assertStatus(200)->assertSee('Force Close Shift');
 

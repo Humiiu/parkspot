@@ -195,6 +195,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildActiveTicketBanner(ActiveTicket ticket) {
     final isParked = ticket.isParked;
+    final isPending = ticket.isPendingPayment;
+    final badgeLabel = isParked
+        ? 'Parked Now'
+        : (isPending ? 'Pending Payment' : 'Active Booking');
     return InkWell(
       onTap: widget.onOpenTicketTab,
       borderRadius: BorderRadius.circular(10),
@@ -237,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
-                      isParked ? 'Parked Now' : 'Active Booking',
+                      badgeLabel,
                       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
                     ),
                   ),
@@ -250,7 +254,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${ticket.platFormatted} · ${ticket.remainingDue > 0 ? 'Due ${Formatters.rupiah(ticket.remainingDue)}' : 'Paid'}',
+                    isPending
+                        ? '${ticket.platFormatted} · Pay within 10m to lock slot'
+                        : '${ticket.platFormatted} · ${ticket.remainingDue > 0 ? 'Due ${Formatters.rupiah(ticket.remainingDue)}' : 'Paid'}',
                     style: AppTheme.mono(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white70),
                   ),
                 ],

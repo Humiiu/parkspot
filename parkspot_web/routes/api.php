@@ -23,6 +23,7 @@ Route::prefix('v2')->group(function () {
         Route::post('/bookings/{idLokasi}/{idParkir}/cancel', [MobileApiController::class, 'cancelBooking']);
 
         Route::get('/users/{idUser}/active-ticket', [MobileApiController::class, 'getActiveTicket']);
+        Route::get('/users/{idUser}/transactions', [MobileApiController::class, 'getUserTransactions']);
         Route::post('/tickets/{idLokasi}/{idParkir}/qris', [MobileApiController::class, 'createTicketQris']);
         Route::post('/tickets/{idLokasi}/{idParkir}/qris/check', [MobileApiController::class, 'checkTicketQris']);
 

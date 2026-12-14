@@ -5,10 +5,19 @@
 @section('content')
 <div class="w-full px-6 lg:px-10 py-7 space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
-        <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Activity Log</h1>
-        <span class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
-            Read-Only
-        </span>
+        <div>
+            <h1 class="text-[28px] font-bold tracking-tight text-[#18181B]">Activity Log</h1>
+            <p class="text-xs text-[#52525B] mt-1">System audit trail for sign-ins, shift events, alerts, and master data changes.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <a href="{{ route('admin.transactions') }}"
+               class="inline-flex items-center px-3 py-1.5 rounded-lg border border-[#D4D4D8] bg-white hover:bg-[#FAFAF9] text-xs font-semibold text-[#1B365D]">
+                Open Transaction History
+            </a>
+            <span class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#FAFAF9] border border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
+                Read-Only
+            </span>
+        </div>
     </div>
 
     <form method="GET" action="{{ route('admin.logs') }}" class="rounded-xl bg-white border border-[#E4E4E7] p-4 flex flex-wrap items-center gap-3">
@@ -27,7 +36,7 @@
 
         <select name="kategori" onchange="this.form.submit()" class="h-10 rounded-lg border border-[#D4D4D8] bg-white px-3 text-xs font-semibold text-[#18181B]">
             <option value="ALL" {{ $filterKategori === 'ALL' ? 'selected' : '' }}>All Actions</option>
-            @foreach(['LOGIN', 'LOGOUT', 'GATE_IN', 'GATE_OUT', 'OPEN_SHIFT', 'OPEN_SHIFT_EMERGENCY', 'CLOSE_SHIFT', 'DISCREPANCY_ALERT', 'FORCE_CLOSE_SHIFT', 'BOOKING_CREATE', 'BOOKING_CANCEL', 'RELOCATE_OVERSTAY', 'QRIS_PAID', 'REPRINT_RECEIPT', 'RESET_PLAT', 'MASTER_CRUD'] as $kat)
+            @foreach(['LOGIN', 'LOGOUT', 'GATE_IN', 'GATE_OUT', 'OPEN_SHIFT', 'OPEN_SHIFT_EMERGENCY', 'CLOSE_SHIFT', 'DISCREPANCY_ALERT', 'FORCE_CLOSE_SHIFT', 'BOOKING_CREATE', 'BOOKING_EXPIRED', 'BOOKING_CANCEL', 'RELOCATE_OVERSTAY', 'QRIS_PAID', 'REPRINT_RECEIPT', 'RESET_PLAT', 'MASTER_CRUD'] as $kat)
                 <option value="{{ $kat }}" {{ $filterKategori === $kat ? 'selected' : '' }}>{{ $kat }}</option>
             @endforeach
         </select>
